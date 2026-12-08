@@ -46,6 +46,6 @@ describe('queueBulkTranslation', () => {
 
     const run = queueBulkTranslation({ req, tab: 'pages', mode: 'untranslated' })
     await expect(run).rejects.toThrow('`translator({ resolvers })` is empty')
-    await expect(run).rejects.toThrow('OPENAI_API_KEY')
+    await expect(run).rejects.toThrow('needs a non-blank OpenAI API key')
   })
 })
