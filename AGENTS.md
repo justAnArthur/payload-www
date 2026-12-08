@@ -26,6 +26,20 @@ You're in a Bun-workspace monorepo that ships a reusable Payload CMS website too
 - **The CHANGELOG is updated per package.** When you ship a behaviour change, edit `packages/payload-www/CHANGELOG.md` (and the plugin's `CHANGELOG.md` if it has one), not the README's prose.
 - **`bunup.config.ts` + `src/exports/*.ts` is the build pattern.** Each subpath in `package.json#exports` has a matching `src/exports/<name>.ts` shim that re-exports from `src/`. When you add a new public subpath, add the shim in the same PR.
 
+## Root-cause fixes, never workarounds
+
+- **Fix a problem where it's caused, not where it shows.** A workaround that only makes a symptom or a check go away is not a fix.
+- **Fix it in the owning layer, release it, then upgrade the hosts.** A bug a host app hits in `createWWWConfig()` or a plugin is fixed here and published; camasys, uteg-www and infinity-forwarding-www then bump. A bug in Payload or Next.js goes upstream (or gets a documented option hook here), never a copied or forked file in this repo or a host.
+- **A lib change keeps its public API, look and behaviour identical.** `package.json#exports`, option defaults and rendered output stay the same unless the CHANGELOG says otherwise; prove it with before/after (tests, the `demo/` app).
+- **Fail closed.** No silent config fallbacks and no empty secret defaults (a translator or storage key that's missing throws at start). A migration or hook that can't do its work throws instead of skipping.
+- **No silencing.** No bare `biome-ignore`/`eslint-disable`, `@ts-expect-error` or `as any`, no skipped tests, no waivers or relaxed checks just to get green.
+- **Don't tune for the metric; fix what it measures.**
+- **Previews never touch production data or storage; secrets are scoped; TLS is verified.**
+- **If the right fix is bigger or elsewhere, propose it first.** If a temporary shortcut is unavoidable, name it in the PR and open an issue to remove it.
+- **Every PR gets an independent review against these rules before merge.**
+
+The `integrity` standards pack ([justAnArthur/standards-justanarthur](https://github.com/justAnArthur/standards-justanarthur)) checks several of these automatically.
+
 ## What this repo is NOT
 
 - Not a Next.js-only constraint — Payload itself is framework-agnostic; the renderer in `src/render/pages/` is App Router-specific but the rest of the lib (collections, hooks, fields, metadata, plugins) is not.
