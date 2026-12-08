@@ -17,7 +17,7 @@ type UploadResponse = {
 }
 
 /** Encodes each segment of a storage path, keeping the slashes. */
-export const encodePath = (filePath: string) =>
+export const encodePath = (filePath: string): string =>
   filePath.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')
 
 export class OpenInaryError extends Error {
@@ -31,7 +31,14 @@ export class OpenInaryError extends Error {
 }
 
 /** The four Openinary calls a Payload adapter needs. Paths are storage keys like `site/media/a.png`. */
-export function createOpenInaryClient({ url, apiKey, fetch: fetchImpl = fetch }: OpenInaryClientOptions) {
+/** What `createOpenInaryClient` returns: upload, remove and download by storage path. */
+export type OpenInaryClient = {
+  upload: (filePath: string, buffer: Buffer, mimeType: string) => Promise<void>
+  remove: (filePath: string) => Promise<'deleted' | 'missing'>
+  download: (filePath: string, headers?: HeadersInit) => Promise<Response>
+}
+
+export function createOpenInaryClient({ url, apiKey, fetch: fetchImpl = fetch }: OpenInaryClientOptions): OpenInaryClient {
   const base = url.replace(/\/+$/, '')
   const auth = { Authorization: `Bearer ${apiKey}` }
 
@@ -79,4 +86,3 @@ export function createOpenInaryClient({ url, apiKey, fetch: fetchImpl = fetch }:
   return { upload, remove, download }
 }
 
-export type OpenInaryClient = ReturnType<typeof createOpenInaryClient>
