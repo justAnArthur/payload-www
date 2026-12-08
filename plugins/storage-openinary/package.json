@@ -1,7 +1,7 @@
 {
   "name": "@justanarthur/payload-storage-openinary",
   "description": "Payload CMS storage adapter that keeps upload collections' files on a self-hosted Openinary server.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "private": false,
   "files": [
