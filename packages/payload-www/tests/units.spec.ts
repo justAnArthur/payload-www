@@ -291,6 +291,35 @@ describe('createWWWConfig', () => {
     }
   })
 
+  // the translator is the third default plugin; it only runs with two or more locales
+  const translatorResolverKeys = async (): Promise<string[]> => {
+    const { withWWWConfig } = createWWWConfig()
+    const cfg = await withWWWConfig({
+      localization: { defaultLocale: 'en', locales: ['en', 'sk'] }
+    } as never)
+    const translatorPlugin = cfg.plugins?.[2] as (c: typeof cfg) => typeof cfg
+    const resolvers = (translatorPlugin(cfg).custom?.translator?.resolvers ?? []) as { key: string }[]
+    return resolvers.map(({ key }) => key)
+  }
+
+  it.each([[undefined], [''], ['   ']])('adds no translator resolver when OPENAI_API_KEY is %j', async (value) => {
+    vi.stubEnv('OPENAI_API_KEY', value)
+    try {
+      expect(await translatorResolverKeys()).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('adds the OpenAI translator resolver when OPENAI_API_KEY is set', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test')
+    try {
+      expect(await translatorResolverKeys()).toEqual(['openai'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('shim re-export matches src', () => {
     expect(createWWWConfigFromShim).toBe(createWWWConfig)
   })
