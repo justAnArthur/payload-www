@@ -30,13 +30,19 @@ export default buildConfig({
     translator({
       collections: ['pages', 'posts'],
       globals: ['header', 'footer'],
-      resolvers: [
-        openAIResolver({ apiKey: process.env.OPENAI_API_KEY! })
-      ]
+      resolvers: process.env.OPENAI_API_KEY?.trim()
+        ? [openAIResolver({ apiKey: process.env.OPENAI_API_KEY })]
+        : []
     })
   ]
 })
 ```
+
+`openAIResolver` and `googleResolver` throw when the config is built if `apiKey` is blank or
+missing, so add them only when you have a key. With no resolver configured, a translation run
+(the translate job, the review view's translate and bulk actions) fails with an error saying
+`translator({ resolvers })` is empty; publishing still works, and auto-translate logs the same
+message and skips.
 
 That's the whole integration. The first save of a Page doc schedules one translate job per non-source
 locale; the job runs against your resolver and writes each translated field back into the

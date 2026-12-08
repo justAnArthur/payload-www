@@ -7,6 +7,7 @@ import type { TranslatorConfig } from '../types'
 import { hasTranslateWorkflow, queueBulkTranslation, runQueuedTranslations } from './bulk'
 import { parseEntityKey, readLocales } from './loadReview'
 import { recordTranslationStatus } from './recordTranslationStatus'
+import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { isTranslateMode, translateModeArgs } from '../utils/translateMode'
 
 type ReviewRequest = { entity?: string; locale?: string; mode?: string }
@@ -37,7 +38,7 @@ const translateHandler: PayloadHandler = async (req) => {
   const { defaultLocale } = readLocales(req)
   const resolver = pluginConfig.resolvers[0]?.key
 
-  if (!resolver) throw new APIError('No resolver configured', 400)
+  if (!resolver) throw new APIError(NO_RESOLVER_MESSAGE, 400)
 
   const result = await translateOperation({
     req,

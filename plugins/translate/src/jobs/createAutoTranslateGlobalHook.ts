@@ -1,6 +1,7 @@
 import type { GlobalAfterChangeHook } from 'payload'
 
 import { TRANSLATE_WORKFLOW_SLUG } from './constants'
+import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 
 type AnyDoc = { _status?: string; id?: number | string; updatedAt?: string | Date }
 
@@ -46,7 +47,7 @@ export function createAutoTranslateGlobalHook(
     const resolverKey = options.resolverKey ?? readFirstResolverKey(req)
     if (!resolverKey) {
       req.payload.logger.error({
-        msg: `auto-translate: no resolver key available for global ${globalSlug} — pass \`resolverKey\` to \`createAutoTranslateGlobalHook\` or configure \`translator.resolvers\` in \`translator({...})\``
+        msg: `auto-translate skipped for global ${globalSlug}: ${NO_RESOLVER_MESSAGE} (Or pass \`resolverKey\` to \`createAutoTranslateGlobalHook\`.)`
       })
       return doc
     }

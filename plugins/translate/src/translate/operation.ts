@@ -7,6 +7,7 @@ import { buildCrossLocaleTexts, crossLocaleMatch } from '../utils/crossLocale'
 import { collectTranslatableFields } from '../review/collectTranslatableFields'
 import { loadWrongLanguageCheck } from '../utils/languageDetector'
 import { samePlaceholders } from '../utils/placeholders'
+import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { plainText } from '../utils/plainText'
 import { traverseFields } from './traverseFields'
 import type { TranslateArgs, TranslateResult, ValueToTranslate } from './types'
@@ -98,10 +99,10 @@ export const translateOperation = async (args: TranslateOperationArgs) => {
     req
   })
 
-  const resolver = (
-    (req.payload.config.custom?.translator?.resolvers as TranslateResolver[]) ?? []
-  ).find((each) => each.key === args.resolver)
+  const resolvers = (req.payload.config.custom?.translator?.resolvers as TranslateResolver[]) ?? []
+  if (resolvers.length === 0) throw new APIError(NO_RESOLVER_MESSAGE, 400)
 
+  const resolver = resolvers.find((each) => each.key === args.resolver)
   if (!resolver) throw new APIError(`Resolver with the key ${args.resolver} was not found`)
 
   const valuesToTranslate: ValueToTranslate[] = []

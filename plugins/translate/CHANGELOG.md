@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `openAIResolver` and `googleResolver` throw when constructed with a blank,
+  whitespace-only or missing `apiKey`. They used to accept it and fail only when a translation
+  ran. Add the resolver only when you have a key, e.g. no
+  `openAIResolver({ apiKey: process.env.OPENAI_API_KEY! })` with the variable possibly unset.
+- With no resolver configured, every translation run fails with one message saying
+  `translator({ resolvers })` is empty and that the OpenAI resolver needs a non-blank
+  `OPENAI_API_KEY`: the translate job, the translate operation (400 instead of
+  "Resolver with the key … was not found"), the review view's translate action and its bulk
+  queue (which used to queue jobs with no resolver). Auto-translate logs the same message and
+  skips, as before.
+
 ### Fixed
 
 - **The translations detail view renders again** (regression in 3.4.0): the per-entity review

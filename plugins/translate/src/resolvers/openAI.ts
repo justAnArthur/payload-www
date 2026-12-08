@@ -1,4 +1,5 @@
 import { chunkArray } from '../utils/chunkArray'
+import { requireApiKey } from './requireApiKey'
 import type { TranslateResolver } from './types'
 
 export type OpenAIPrompt = (args: {
@@ -155,6 +156,8 @@ export const openAIResolver = ({
                                  model = 'gpt-4o-mini',
                                  prompt = defaultPrompt
                                }: OpenAIResolverConfig): TranslateResolver => {
+  requireApiKey('openAIResolver', apiKey)
+
   return {
     key: 'openai',
     resolve: async ({ localeFrom, localeTo, req, texts }) => {
