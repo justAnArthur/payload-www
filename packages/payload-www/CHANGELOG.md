@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The `@justanarthur/payload-imagehash-plugin` peer accepts `^3.3.0 || ^4.0.0`. Version 4 needs
+  `sharp@>=0.35.3` in the host; nothing else about the plugin changed.
+
 ### Added
 
 - `createMarkdownFromCollections` in `./sitemap`: a route handler that answers with one page's

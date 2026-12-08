@@ -13,8 +13,13 @@ instance.
 pnpm add @justanarthur/payload-imagehash-plugin
 ```
 
-`sharp@0.x` is a required peer dependency. The plugin also depends on the underlying encoder library
-for each algorithm (`blurhash`, `thumbhash`, `lqip-modern`); both are declared as direct deps.
+`sharp@>=0.35.3` is a required peer dependency; the plugin and `lqip-modern` both use the host's
+copy. Version 4 raised it from `0.x`: on 3.x hosts, upgrade sharp to `^0.35.5` and drop any `sharp`
+override that was only there for lqip-modern (see the
+[changelog](https://github.com/justAnArthur/payload-www/blob/main/plugins/imagehash/CHANGELOG.md)).
+
+The plugin also depends on the underlying encoder library for each algorithm (`blurhash`,
+`thumbhash`, `lqip-modern`); these are declared as direct deps.
 
 ## Quick start
 

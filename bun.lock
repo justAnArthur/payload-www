@@ -82,7 +82,7 @@
         "vitest": "4.0.18",
       },
       "peerDependencies": {
-        "@justanarthur/payload-imagehash-plugin": "^3.3.0",
+        "@justanarthur/payload-imagehash-plugin": "^3.3.0 || ^4.0.0",
         "@justanarthur/payload-plugin-seo": "^4.1.1",
         "@justanarthur/payload-plugin-translator": "^3.3.1",
         "@payloadcms/live-preview-react": "^3.85.0",
@@ -102,10 +102,10 @@
     },
     "plugins/imagehash": {
       "name": "@justanarthur/payload-imagehash-plugin",
-      "version": "3.3.1",
+      "version": "3.3.2",
       "dependencies": {
         "blurhash": "^2.0.4",
-        "lqip-modern": "^2.2.1",
+        "lqip-modern": "^3.0.0",
         "minimatch": "^10.0.1",
         "thumbhash": "^0.1.1",
         "zod": "^4.6.6",
@@ -118,7 +118,7 @@
       },
       "peerDependencies": {
         "payload": "^3.85.0",
-        "sharp": "0.x",
+        "sharp": ">=0.35.3",
       },
     },
     "plugins/seo": {
@@ -156,7 +156,7 @@
     },
     "plugins/storage-openinary": {
       "name": "@justanarthur/payload-storage-openinary",
-      "version": "0.0.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@payloadcms/plugin-cloud-storage": "3.92.0",
         "@types/node": "^22.4.1",
@@ -1488,7 +1488,7 @@
 
     "loose-envify": ["loose-envify@1.4.0", "", { "dependencies": { "js-tokens": "^3.0.0 || ^4.0.0" }, "bin": { "loose-envify": "cli.js" } }, "sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q=="],
 
-    "lqip-modern": ["lqip-modern@2.2.1", "", { "dependencies": { "p-map": "^7.0.2", "sharp": "^0.33.5" } }, "sha512-5XlvR9zczhDiNstMztH5kF3xs2cVbvPu7xmGWpgd4Qwb7UastgplSihZt2PHX9CBkZ241En9miZEDXyy0TgdiQ=="],
+    "lqip-modern": ["lqip-modern@3.0.0", "", { "dependencies": { "p-map": "^7.0.6" }, "peerDependencies": { "sharp": ">= 0.35.3" } }, "sha512-q4Nijpdhiz1R6p/MLKgnUVcps7QSssjEVMv6Lu6cE2kkCxG2bdvqdg6G7RedlsEormNLkmb1VxupBKZanL3qpg=="],
 
     "lucide-react": ["lucide-react@0.563.0", "", { "peerDependencies": { "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-8dXPB2GI4dI8jV4MgUDGBeLdGk8ekfqVZ0BdLcrRzocGgG75ltNEmWS+gE7uokKF/0oSUuczNDT+g9hFJ23FkA=="],
 
