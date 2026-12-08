@@ -132,7 +132,7 @@ describe('createAutoTranslateCollectionHook', () => {
     })
 
     expect(payload.logger.error).not.toHaveBeenCalledWith(
-      expect.objectContaining({ msg: expect.stringContaining('no resolver key available') })
+      expect.objectContaining({ msg: expect.stringContaining('`translator({ resolvers })` is empty') })
     )
   })
 
@@ -163,7 +163,7 @@ describe('createAutoTranslateCollectionHook', () => {
 
     expect(payload.jobs.queue).not.toHaveBeenCalled()
     expect(payload.logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ msg: expect.stringContaining('no resolver key available') })
+      expect.objectContaining({ msg: expect.stringContaining('`translator({ resolvers })` is empty') })
     )
   })
 
@@ -403,7 +403,7 @@ describe('createAutoTranslateGlobalHook', () => {
 
     expect(payload.jobs.queue).not.toHaveBeenCalled()
     expect(payload.logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ msg: expect.stringContaining('no resolver key available') })
+      expect.objectContaining({ msg: expect.stringContaining('`translator({ resolvers })` is empty') })
     )
   })
 

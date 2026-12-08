@@ -32,7 +32,14 @@ export default buildConfig({
 
 The plugin adds a `meta` group field to every collection in `collections`.
 Editors can click **Generate** in the meta panel to invoke `generateSEO` (or
-the OpenAI fallback if `openaiApiKey` is set).
+the OpenAI fallback if an OpenAI key is set).
+
+### OpenAI key
+
+The plugin takes the key from `openaiApiKey`, or reads `OPENAI_API_KEY` when the option is left
+out. An unset or blank (empty or whitespace-only) `OPENAI_API_KEY` keeps AI generation off.
+A blank `openaiApiKey` passed in options throws when the config is built: leave the option out
+instead of forwarding an environment variable that may be empty.
 
 ## Auto-generate meta on save
 
@@ -121,7 +128,7 @@ remaining empty slots. Generator failures or timeouts never block the save.
 | `globals` | `GlobalSlug[]` | — | Globals to add the `meta` group to. |
 | `fields` | `(args) => Field[]` | — | Override the default `meta` field. |
 | `generateSEO` | `GenerateSEO` | — | User-supplied generation function. |
-| `openaiApiKey` | `string` | — | OpenAI key for the built-in fallback. |
+| `openaiApiKey` | `string` | `OPENAI_API_KEY` | OpenAI key for the built-in fallback. Blank throws; see [OpenAI key](#openai-key). |
 | `tabbedUI` | `boolean` | `false` | Group fields into Content / SEO tabs. |
 | `uploadsCollection` | `CollectionSlug` | — | Slug for image-relation fields. |
 | `interfaceName` | `string` | — | TS interface name for the `meta` group. |

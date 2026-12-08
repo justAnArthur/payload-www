@@ -1,4 +1,5 @@
 import { chunkArray } from '../utils/chunkArray'
+import { requireApiKey } from './requireApiKey'
 import type { TranslateResolver } from './types'
 
 type GoogleResponse = {
@@ -33,6 +34,8 @@ export const googleResolver = ({
                                  apiKey,
                                  chunkLength = 100
                                }: GoogleResolverConfig): TranslateResolver => {
+  requireApiKey('googleResolver', apiKey)
+
   return {
     key: 'google',
     resolve: async (args) => {

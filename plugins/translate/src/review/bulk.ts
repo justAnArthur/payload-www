@@ -1,7 +1,8 @@
-import type { CollectionSlug, PayloadRequest, Where } from 'payload'
+import { APIError, type CollectionSlug, type PayloadRequest, type Where } from 'payload'
 
 import { TRANSLATE_WORKFLOW_SLUG } from '../jobs/constants'
 import type { TranslatorConfig } from '../types'
+import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import type { TranslateMode } from '../utils/translateMode'
 import { entityKey } from './entityKey'
 import { type EntityReview, loadCollectionReview, loadGlobalsReview, readLocales } from './loadReview'
@@ -82,6 +83,7 @@ export const queueBulkTranslation = async ({ req, tab, locale, mode }: {
   const { defaultLocale, targetLocales } = readLocales(req)
   const locales = locale ? [locale] : targetLocales
   const resolver = pluginConfig.resolvers[0]?.key
+  if (!resolver) throw new APIError(NO_RESOLVER_MESSAGE, 400)
   const pending = await loadPendingPairs(req)
 
   let queuedDocuments = 0

@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+// spies on the plugin factories, so a test can pick the plugin each one built
+vi.mock('@justanarthur/payload-plugin-seo', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@justanarthur/payload-plugin-seo')>()
+  return { ...original, seoPlugin: vi.fn(original.seoPlugin) }
+})
+vi.mock('@justanarthur/payload-plugin-translator', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@justanarthur/payload-plugin-translator')>()
+  return { ...original, translator: vi.fn(original.translator) }
+})
 
 import { anyone, authenticated, authenticatedOrPublished } from '../src/collections/access'
 import { createFooterGlobal } from '../src/collections/createFooterGlobal'
@@ -11,6 +20,9 @@ import { appearanceOptions, link, type LinkAppearances } from '../src/collection
 import { linkGroup } from '../src/collections/fields/linkGroup'
 import { slugField } from '../src/collections/fields/slug'
 import { createWWWConfig } from '../src/createWWWConfig'
+import { seoPlugin } from '@justanarthur/payload-plugin-seo'
+import { translator } from '@justanarthur/payload-plugin-translator'
+import type { Config, Plugin } from 'payload'
 import { generateImportName } from '../src/render/generateImportName'
 import { getFromImportMap } from '../src/render/getFromImportMap'
 import { buildArticleLd, buildBreadcrumbsLd } from '../src/render/metadata/jsonld'
@@ -276,6 +288,55 @@ describe('createWWWConfig', () => {
     const globalSlugs = (cfg.globals ?? []).map((g: { slug: string }) => g.slug).sort()
     expect(globalSlugs).toContain('header')
     expect(globalSlugs).toContain('footer')
+  })
+
+  // the plugin in this config that `factory` built on its latest call
+  const builtPlugin = (factory: (...args: never[]) => Plugin, cfg: Config): Plugin => {
+    const built = vi.mocked(factory).mock.results.at(-1)?.value as Plugin | undefined
+    if (!built || !cfg.plugins?.includes(built)) throw new Error(`${factory.name} built no plugin in this config`)
+    return built
+  }
+
+  it('a blank OPENAI_API_KEY leaves the SEO plugin to read it, so the config still builds', async () => {
+    vi.stubEnv('OPENAI_API_KEY', '')
+    try {
+      const { withWWWConfig } = createWWWConfig()
+      const cfg = await withWWWConfig({} as never)
+      // the SEO plugin resolves the key when applied
+      const seo = builtPlugin(seoPlugin, cfg)
+      expect(() => seo(cfg)).not.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  // the translator only runs with two or more locales
+  const translatorResolverKeys = async (): Promise<string[]> => {
+    const { withWWWConfig } = createWWWConfig()
+    const cfg = await withWWWConfig({
+      localization: { defaultLocale: 'en', locales: ['en', 'sk'] }
+    } as never)
+    const applied = (await builtPlugin(translator, cfg)(cfg)) as Config
+    const resolvers = (applied.custom?.translator?.resolvers ?? []) as { key: string }[]
+    return resolvers.map(({ key }) => key)
+  }
+
+  it.each([[undefined], [''], ['   ']])('adds no translator resolver when OPENAI_API_KEY is %j', async (value) => {
+    vi.stubEnv('OPENAI_API_KEY', value)
+    try {
+      expect(await translatorResolverKeys()).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('adds the OpenAI translator resolver when OPENAI_API_KEY is set', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test')
+    try {
+      expect(await translatorResolverKeys()).toEqual(['openai'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('shim re-export matches src', () => {

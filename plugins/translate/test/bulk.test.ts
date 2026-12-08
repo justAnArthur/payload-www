@@ -34,4 +34,18 @@ describe('queueBulkTranslation', () => {
     expect(result).toEqual({ queuedDocuments: 2, queuedLocales: 2, skippedPending: 1 })
     expect(queued.map((each) => [each.id, each.toLocales, each.mode])).toEqual([[2, ['sk'], 'untranslated'], [3, ['sk'], 'untranslated']])
   })
+
+  it('fails naming the missing key when no resolver is configured', async () => {
+    const req = {
+      payload: {
+        config: { custom: { translator: { resolvers: [], globals: [] } } },
+        find: async () => ({ docs: [] }),
+        jobs: { queue: async () => { throw new Error('should not queue') } }
+      }
+    } as any
+
+    const run = queueBulkTranslation({ req, tab: 'pages', mode: 'untranslated' })
+    await expect(run).rejects.toThrow('`translator({ resolvers })` is empty')
+    await expect(run).rejects.toThrow('needs a non-blank OpenAI API key')
+  })
 })

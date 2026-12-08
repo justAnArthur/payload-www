@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** a blank (empty or whitespace-only) `openaiApiKey` passed in options now throws
+  when the config is built. It used to turn on the AI Generate button with an empty key, which
+  failed only when an editor clicked it. Leave the option out to read `OPENAI_API_KEY` instead.
+
+### Fixed
+
+- A blank `OPENAI_API_KEY` counts as unset and keeps AI generation off, like a missing variable.
+  Hosts no longer have to keep the variable unset rather than empty.
+
 ### Added
 
 - `createLlmsGlobal()` in `./globals`: an opt-in `llms` global (site name, summary, details,

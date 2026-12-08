@@ -4,6 +4,7 @@ import { findEntityWithConfig } from '../translate/findEntityWithConfig'
 import { translateOperation } from '../translate/operation'
 import { updateEntity } from '../translate/updateEntity'
 import { recordTranslationStatus } from '../review/recordTranslationStatus'
+import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { isTranslateMode, type TranslateMode, translateModeArgs } from '../utils/translateMode'
 
 
@@ -64,7 +65,7 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
       const resolverKey = options.resolverKey ?? inputResolver ?? readFirstResolverKey(req)
       if (!resolverKey) {
         throw new Error(
-          `translateTask: no resolver key available — pass \`resolverKey\` to \`createTranslateTask\` or queue the workflow with a \`resolver\` input. Did you forget to pass \`translator.resolvers\` to \`translator({...})\`?`
+          `translateTask: ${NO_RESOLVER_MESSAGE} (Or pass \`resolverKey\` to \`createTranslateTask\`, or queue the workflow with a \`resolver\` input.)`
         )
       }
 

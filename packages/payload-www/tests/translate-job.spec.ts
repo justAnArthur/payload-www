@@ -273,7 +273,7 @@ describe('createTranslateTask', () => {
           }
         }
       } as never)
-    ).rejects.toThrow(/no resolver key available/)
+    ).rejects.toThrow(/translator\(\{ resolvers \}\)` is empty.*non-blank OpenAI API key/)
   })
 })
 

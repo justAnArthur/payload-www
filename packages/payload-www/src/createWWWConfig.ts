@@ -47,10 +47,11 @@ export function createWWWConfig(): WWWConfigApi {
       createFooterGlobal()
     ], config.globals)
 
+    const openaiApiKey = process.env.OPENAI_API_KEY?.trim() ? process.env.OPENAI_API_KEY : undefined
+
     const defaultPlugins = [
         seoPlugin(mergeOrOverride({
           collections: [PAGES_SLUG, POSTS_SLUG],
-          openaiApiKey: process.env.OPENAI_API_KEY,
           autoGenerate: {
             mode: 'onCreateOrUpdate',
             deriveFrom: 'allScalars'
@@ -62,13 +63,10 @@ export function createWWWConfig(): WWWConfigApi {
         translator(mergeOrOverride({
           collections: [PAGES_SLUG, POSTS_SLUG],
           globals: [HEADER_SLUG, FOOTER_SLUG],
-          resolvers: [
-            openAIResolver({
-              apiKey: process.env.OPENAI_API_KEY!,
-              chunkLength: 31,
-              model: 'gpt-5.4-mini'
-            })
-          ]
+          // without a key there is no resolver, and a translation run says so
+          resolvers: openaiApiKey
+            ? [openAIResolver({ apiKey: openaiApiKey, chunkLength: 31, model: 'gpt-5.4-mini' })]
+            : []
         }, defaultPluginsConfigs?.translator)),
         mcpPlugin(mergeOrOverride<MCPPluginConfig>({
           collections: Object.fromEntries(

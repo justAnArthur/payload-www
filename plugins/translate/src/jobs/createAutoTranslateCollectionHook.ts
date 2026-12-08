@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import { TRANSLATE_WORKFLOW_SLUG } from './constants'
+import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 
 
 
@@ -54,7 +55,7 @@ export function createAutoTranslateCollectionHook(
     const resolverKey = options.resolverKey ?? readFirstResolverKey(req)
     if (!resolverKey) {
       req.payload.logger.error({
-        msg: `auto-translate: no resolver key available for collection ${collectionSlug} — pass \`resolverKey\` to \`createAutoTranslateCollectionHook\` or configure \`translator.resolvers\` in \`translator({...})\``
+        msg: `auto-translate skipped for collection ${collectionSlug}: ${NO_RESOLVER_MESSAGE} (Or pass \`resolverKey\` to \`createAutoTranslateCollectionHook\`.)`
       })
       return doc
     }
