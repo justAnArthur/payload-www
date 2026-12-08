@@ -73,6 +73,12 @@ The `defaultPluginsConfigs` map lets you keep the defaults (seoPlugin, imageHash
 mcpPlugin) and tweak their constructor args without re-importing them. Pass `(defaults) => …` to
 merge or `…` to replace.
 
+The OpenAI key comes from `OPENAI_API_KEY`. When it is set and non-blank, the SEO plugin turns on AI
+meta generation and the translator gets an OpenAI resolver (`gpt-5.4-mini`). When it is unset or
+blank, both stay off: the SEO plugin offers no AI generation, and a translation
+run fails saying no resolver is configured. To use another provider, pass your own
+`resolvers` through `defaultPluginsConfigs.translator`.
+
 ## Page exports (Next.js App Router)
 
 ```ts
