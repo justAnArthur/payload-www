@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `createWWWConfig` no longer passes `OPENAI_API_KEY` to the SEO plugin as `openaiApiKey`; the
+  plugin reads the variable itself. With `@justanarthur/payload-plugin-seo` 5, a blank
+  `OPENAI_API_KEY` keeps AI generation off instead of reaching the plugin as a blank option,
+  which it rejects. The SEO plugin peer accepts `^4.1.1 || ^5.0.0`.
 - The `@justanarthur/payload-imagehash-plugin` peer accepts `^3.3.0 || ^4.0.0`. Version 4 needs
   `sharp@>=0.35.3` in the host; nothing else about the plugin changed.
 

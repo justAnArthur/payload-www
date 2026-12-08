@@ -278,6 +278,19 @@ describe('createWWWConfig', () => {
     expect(globalSlugs).toContain('footer')
   })
 
+  it('a blank OPENAI_API_KEY leaves the SEO plugin to read it, so the config still builds', async () => {
+    vi.stubEnv('OPENAI_API_KEY', '')
+    try {
+      const { withWWWConfig } = createWWWConfig()
+      const cfg = await withWWWConfig({} as never)
+      // the SEO plugin is the first default plugin; it resolves the key when applied
+      const seo = cfg.plugins?.[0] as (c: typeof cfg) => typeof cfg
+      expect(() => seo(cfg)).not.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('shim re-export matches src', () => {
     expect(createWWWConfigFromShim).toBe(createWWWConfig)
   })

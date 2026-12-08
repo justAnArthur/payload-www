@@ -54,7 +54,7 @@ export default buildConfig(withWWWConfig({
     createMessagesGlobal()
   ],
   defaultPluginsConfigs: {                 // tune the lib's default plugin set
-    seo:        (d) => ({ ...d, collections: ['pages', 'posts'], openaiApiKey: process.env.OPENAI_API_KEY }),
+    seo:        (d) => ({ ...d, collections: ['pages', 'posts'] }),
     imageHash:  (d) => ({ ...d, algorithm: 'lqip-modern' }),
     translator: (d) => ({ ...d, autoTranslate: true, collections: ['pages', 'posts'], globals: ['header', 'footer', 'messages'] })
   },

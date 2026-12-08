@@ -50,7 +50,6 @@ export function createWWWConfig(): WWWConfigApi {
     const defaultPlugins = [
         seoPlugin(mergeOrOverride({
           collections: [PAGES_SLUG, POSTS_SLUG],
-          openaiApiKey: process.env.OPENAI_API_KEY,
           autoGenerate: {
             mode: 'onCreateOrUpdate',
             deriveFrom: 'allScalars'
