@@ -13,7 +13,7 @@ type ExtractAlgorithmOptions<T extends Algorithm> = Parameters<T>[1];
 
 export const algorithms: Record<
   string,
-  readonly [Algorithm, z.AnyZodObject]
+  readonly [Algorithm, z.ZodObject]
 > = {
   blurhash: [imageToBlurhash, BlurhashOptionsSchema] as const,
   'lqip-modern': [imageToLqipModern, LqipModernOptionsSchema] as const,
@@ -27,7 +27,7 @@ type SameShape<X, Y> = [X, Y] extends [Y, X] ? true : false;
 type AlgorithmValidity = {
   [Key in keyof Algorithms]: Algorithms[Key] extends readonly [
       infer Algo extends Algorithm,
-      infer Schema extends z.AnyZodObject,
+      infer Schema extends z.ZodObject,
     ]
     ? SameShape<ExtractAlgorithmOptions<Algo>, z.infer<Schema>>
     : false;

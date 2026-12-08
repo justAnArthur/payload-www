@@ -2,7 +2,7 @@ import { z } from 'zod'
 import sharp from 'sharp'
 import { rgbaToThumbHash, thumbHashToDataURL } from 'thumbhash'
 
-export const ThumbhashOptionsSchema = z.object({})
+export const ThumbhashOptionsSchema = z.looseObject({})
 
 export type ThumbhashOptions = z.infer<typeof ThumbhashOptionsSchema>;
 

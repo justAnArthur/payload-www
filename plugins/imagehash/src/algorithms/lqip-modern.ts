@@ -7,7 +7,7 @@ export const LqipModernOptionsSchema = z
     outputFormat: z.enum(['webp', 'jpeg', 'jpg']).optional(),
 
     
-    outputOptions: z.record(z.unknown()).optional(),
+    outputOptions: z.record(z.string(), z.unknown()).optional(),
 
     
     resize: z.union([z.number(), z.array(z.number())]).optional(),
