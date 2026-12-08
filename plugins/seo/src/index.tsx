@@ -8,6 +8,7 @@ import {
   METADATA_GLOBAL_DEFAULT_SLUG
 } from './globals/createMetadataGlobal'
 import { openaiMessage } from './openai/message'
+import { resolveOpenaiApiKey } from './openai/resolveApiKey'
 import { translations } from './translations'
 import type { GenerateSEO, SEOMeta, SEOPluginConfig } from './types'
 
@@ -54,8 +55,10 @@ export const seoPlugin =
   (pluginConfig: SEOPluginConfig = {}): Plugin =>
     (config: Config): Config => {
       const userGenerateSEO = typeof pluginConfig?.generateSEO === 'function' ? pluginConfig.generateSEO : undefined
-      const userOpenaiApiKey = typeof pluginConfig?.openaiApiKey === 'string' ? pluginConfig.openaiApiKey : undefined
-      const resolvedOpenaiApiKey = userOpenaiApiKey ?? (typeof process !== 'undefined' ? process.env?.OPENAI_API_KEY : undefined)
+      const resolvedOpenaiApiKey = resolveOpenaiApiKey(
+        pluginConfig.openaiApiKey,
+        typeof process !== 'undefined' ? process.env?.OPENAI_API_KEY : undefined
+      )
 
       const hasGenerateAi = typeof resolvedOpenaiApiKey === 'string'
       const hasGenerateFn = typeof userGenerateSEO === 'function'
