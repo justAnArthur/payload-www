@@ -33,11 +33,13 @@
   "scripts": {
     "build": "bunup",
     "clean": "rm -rf dist .tsbuildinfo",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepublishOnly": "bun run clean && bun run build"
   },
   "dependencies": {
     "blurhash": "^2.0.4",
-    "lqip-modern": "^2.2.1",
+    "lqip-modern": "^3.0.0",
     "minimatch": "^10.0.1",
     "thumbhash": "^0.1.1",
     "zod": "^4.6.6"
@@ -50,7 +52,7 @@
   },
   "peerDependencies": {
     "payload": "^3.85.0",
-    "sharp": "0.x"
+    "sharp": ">=0.35.3"
   },
   "properties": {
     "gitCommitScopeRelatedNames": "imagehash,imghash,blurhash,thumbhash",
