@@ -49,6 +49,8 @@ describe('mimeTypePattern', () => {
     const hook = await hookFor({ mimeTypePattern: 'image/!(svg+xml)' })
     expect(await hashes(hook, 'image/png')).toBe(true)
     expect(await hashes(hook, 'image/svg+xml')).toBe(false)
+    // minimatch 10 matched an empty subtype here; 11 does not, like image/*.
+    expect(await hashes(hook, 'image/')).toBe(false)
   })
 
   test('character classes and ? wildcards', async () => {

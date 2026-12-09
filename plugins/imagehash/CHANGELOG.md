@@ -4,7 +4,7 @@ All notable changes to `@justanarthur/payload-imagehash-plugin` are documented h
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [4.0.1]
 
 ### Security
 
@@ -13,8 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   neither has a 10.x fix, so a host's `pnpm audit --prod` reported them through this plugin. 11.0.12
   is also past the 11.x-only GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w. The
   plugin only calls `new Minimatch(pattern).match(mimeType)`, which minimatch 11 keeps, so
-  `mimeTypePattern` matches exactly as before; a new test pins its matching for the default
-  `image/*` and for brace, extglob, class, negation and wildcard patterns.
+  `mimeTypePattern` matches as before with one exception: an extglob such as `image/!(svg+xml)`
+  no longer matches the empty subtype `image/`, the same as `image/*` never did. A new test pins
+  the matching for the default `image/*` and for brace, extglob, class, negation and wildcard
+  patterns.
 
 ## [4.0.0]
 
