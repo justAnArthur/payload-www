@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- **`minimatch` moves from `^10.0.1` to `^11.0.12`.** Every 10.x release is affected by
+  GHSA-g3hv-75wg-m249 (globparts amplification) and GHSA-c859-jr93-m5j4 (`escape()` output), and
+  neither has a 10.x fix, so a host's `pnpm audit --prod` reported them through this plugin. 11.0.12
+  is also past the 11.x-only GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w. The
+  plugin only calls `new Minimatch(pattern).match(mimeType)`, which minimatch 11 keeps, so
+  `mimeTypePattern` matches exactly as before; a new test pins its matching for the default
+  `image/*` and for brace, extglob, class, negation and wildcard patterns.
+
+## [4.0.0]
+
 ### Changed
 
 - **Breaking: the `sharp` peer is now `>=0.35.3` (was `0.x`).** The plugin moved from
