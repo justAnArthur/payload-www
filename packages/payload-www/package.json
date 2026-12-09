@@ -112,7 +112,7 @@
   "scripts": {
     "build": "NODE_ENV=production bunup && node scripts/strip-createRequire.mjs && bun run build:cli",
     "build:lib": "NODE_ENV=production bunup",
-    "build:cli": "bun build src/cli/index.ts --target node --format esm --outfile dist/cli.js --external tsx --external 'tsx/esm/api'",
+    "build:cli": "bun build src/cli/index.ts --target node --format esm --outfile dist/cli.js --external tsx --external 'tsx/esm/api' --external payload --external 'payload/*'",
     "clean": "rm -rf dist .tsbuildinfo",
     "test": "vitest run",
     "test:watch": "vitest",
