@@ -4,6 +4,7 @@ import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { Config } from 'payload'
+import { loadEnv } from 'payload/node'
 import { generateAsyncImportmap } from './generateAsyncImportmap.js'
 
 register()
@@ -66,6 +67,11 @@ async function main(): Promise<void> {
     console.error(`[payload-www] config file not found: ${absoluteConfigPath}`)
     process.exit(1)
   }
+
+  // Load the app's .env files the way Payload's own CLI does, so a config that validates its
+  // env at import time sees the same variables as `payload` and `next`. Variables already set
+  // in the process are kept.
+  loadEnv()
 
   let configModule: { default?: unknown } & Record<string, unknown>
   try {

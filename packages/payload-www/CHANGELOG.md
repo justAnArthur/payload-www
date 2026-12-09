@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `payload-www generate:async-importmap` loads the app's `.env` files before it imports the
+  Payload config, with Payload's own `loadEnv` (from the directory it runs in, like the `payload`
+  CLI). A config that validates its env at import time no longer fails unless the env is
+  exported by hand. Variables already set in the process win over the files.
 - `localePrefix: 'always'` paths start with `/` (`/en/about`, was `en/about`).
 - The default `HeaderPage` / `FooterPage` link to the referenced doc of a multi-collection link,
   in the current locale and with nested slugs as paths, instead of `#` or the stored slug.
