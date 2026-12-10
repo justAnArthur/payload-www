@@ -75,7 +75,7 @@ export const myResolver: TranslateResolver = {
 ```
 
 `texts` is the flat string array extracted from the doc; you return the same-length array in
-`translatedTexts`. Returning `{ success: false }` makes the job retry.
+`translatedTexts`. Returning `{ success: false }` makes the job retry that locale.
 
 ## Options reference
 
@@ -118,9 +118,23 @@ It is called for every node without a `text` property, including `block` and `in
   endpoint at `/api/translator/translate`. When `autoTranslate` or `review` is on it also registers
   the `translateEntityToLocale` **task** and the `translateEntityToLocales` **workflow**, and keeps
   finished jobs (`deleteJobOnComplete: false`) so the review view can show them.
-- On `afterChange` (when `autoTranslate: true`): the plugin enqueues one workflow run per non-source
-  locale. The job extracts translatable fields, asks each resolver in turn, writes the result back
-  into the `_locales` row.
+- On `afterChange` (when `autoTranslate: true`): the plugin enqueues one workflow run per document
+  covering every non-source locale. The workflow runs one task per locale, one after another; each
+  extracts translatable fields, asks the resolver, and writes the result back into that locale.
+- **Per-locale failures.** A locale that fails doesn't stop the ones after it. A transient error
+  (resolver or database) fails that locale's task and Payload retries it; finished locales are not
+  run again. A deterministic failure is not retried: the locale is not saved, the reason is stored
+  on its `translation-status` row and shown in the review view, and the job fails once listing
+  every locale's reason. The deterministic failures are:
+  - **Slug clash**: the translated slug already belongs to another document in that locale (e.g.
+    SK `kontakt` → CS `kontakt` when a CS-only page has it). Nothing is written for that locale, so
+    the document keeps no slug and no URL there, and the other document is untouched. Fix it by
+    giving the document a different slug in that locale, or by unpublishing the other page, then run
+    *Translate untranslated fields* on the locale.
+  - **Invalid data**: any other field validation error from the save.
+- **The index page.** A source slug `''` (the index) becomes `''` in the target locale, so the
+  index translates like any page; where the target locale already has its own index page, that is
+  a slug clash. A target slug that is already set, including `''`, is never re-translated.
 - The plugin de-duplicates via `AUTO_TRANSLATE_MARKER` — re-running it on an already-attached hook
   is a no-op, so it's safe to wrap multiple plugins around the same collection.
 
@@ -130,11 +144,12 @@ With `review` on, **Translations** appears in the admin nav (`/admin/translation
 
 - **Overview**: one row per document (paged, newest first) or global, one column per target locale.
   Each cell shows the share of translatable fields that have a translation. `404` means the locale
-  has no slug, `↻` means the source changed since the last translation, `✓` means someone reviewed
-  that locale against the current source.
+  has no slug, `!` means the last job could not save that locale (hover for the reason, e.g.
+  ``slug clash: `kontakt` already belongs to pages #28 in cs``), `↻` means the source changed since
+  the last translation, `✓` means someone reviewed that locale against the current source.
 - **Detail** (click a cell): every translatable field with the source and target text side by side,
-  marked `missing`, `same as source` (likely never translated) or `placeholders differ`, plus the
-  last auto-translate job and its error. Actions: *Translate missing fields*, *Re-translate all*,
+  marked `missing`, `same as source` (likely never translated) or `placeholders differ`, plus why
+  the last job could not save the locale, and the last auto-translate job and its error. Actions: *Translate missing fields*, *Re-translate all*,
   *Mark reviewed*.
 
 - **Wrong language**: translated fields are checked with [eld](https://github.com/nitotm/efficient-language-detector-js)
@@ -202,6 +217,12 @@ sqlite that is new tables (`payload_jobs`, `payload_jobs_log`) and their enums, 
 and workflow slugs; a host that already had other jobs gets new enum values instead. Run
 `payload migrate:create` after upgrading if the host had no jobs before, or had jobs but not the
 translate ones. MongoDB needs no migration.
+
+### Migration for the per-locale failure
+
+The `translation-status` collection (added with `review`) has a `failure` field since the
+per-locale failure fix. On postgres and sqlite that is a new `failure` column on
+`translation_status`: run `payload migrate:create` and the migration after upgrading.
 
 ## Manual translation
 

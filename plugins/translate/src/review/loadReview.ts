@@ -22,6 +22,8 @@ export type LocaleReview = {
   stale: boolean
   /** a person confirmed this locale against the current source */
   reviewed: boolean
+  /** why the last job could not save this locale, e.g. `slug clash: …` */
+  failure?: string
 }
 
 export type EntityReview = {
@@ -35,7 +37,7 @@ export type EntityReview = {
 
 type Doc = Record<string, unknown> & { id?: number | string }
 
-type StatusRow = { entity: string; locale: string; sourceHash?: string; reviewedHash?: string; reviewedAt?: string; reviewedBy?: string; translatedAt?: string }
+type StatusRow = { entity: string; locale: string; sourceHash?: string; reviewedHash?: string; reviewedAt?: string; reviewedBy?: string; translatedAt?: string; failure?: string | null }
 
 export const readLocales = (req: PayloadRequest) => {
   const localization = req.payload.config.localization
@@ -97,7 +99,8 @@ const reviewEntity = (
     return [locale, {
       ...computeStatus(fields, { locale, check, crossLocale }),
       stale: Boolean(row?.sourceHash) && row?.sourceHash !== hash,
-      reviewed: Boolean(row?.reviewedHash) && row?.reviewedHash === hash
+      reviewed: Boolean(row?.reviewedHash) && row?.reviewedHash === hash,
+      ...(row?.failure ? { failure: row.failure } : {})
     }]
   }))
 }
