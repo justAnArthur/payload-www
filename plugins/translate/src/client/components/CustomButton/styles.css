@@ -1,5 +1,5 @@
 .translator__custom-save-button {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: calc(var(--base) * 0.4);
 }

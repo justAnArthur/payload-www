@@ -1,6 +1,8 @@
 import { defineConfig, type DefineConfigItem } from 'bunup'
 import { exports } from 'bunup/plugins'
 
+import { linkExtractedCss } from './scripts/linkExtractedCss'
+
 export default defineConfig({
   entry: [
     'src/exports/*',
@@ -23,6 +25,8 @@ export default defineConfig({
   },
   plugins: [
     exports({
-    })
+    }),
+    // the client entry imports its own client.css, so hosts get styled components with no setup
+    linkExtractedCss()
   ]
 }) as DefineConfigItem
