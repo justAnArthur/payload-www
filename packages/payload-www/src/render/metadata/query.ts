@@ -19,25 +19,53 @@ import { CONTENT_LIST } from '../../revalidate/contentLists'
 type CacheContext = CacheHelpers & { payload: Payload }
 
 let _helpers: CacheContext | null = null
-let _seedPromise: Promise<void> | null = null
+let _config: SeedPayloadCacheArgs['config'] | null = null
+
+type Seed = { promise: Promise<CacheContext>; failedAt?: number }
+let _seed: Seed | null = null
+
+/**
+ * How long a failed start is kept before a read connects again. Some database hosts block an IP
+ * that opens many failed connections, so during an outage every instance waits this long between
+ * attempts instead of reconnecting on every read.
+ */
+export const SEED_RETRY_COOLDOWN_MS = 10_000
 
 export type SeedPayloadCacheArgs = {
   config: SanitizedConfig | Promise<SanitizedConfig>
 }
 
+function startSeed(config: SeedPayloadCacheArgs['config']): Promise<CacheContext> {
+  const seed: Seed = {
+    promise: (async () => {
+      const payload = await getPayload({ config: await config })
+      _helpers = { ...createCacheHelpers(payload), payload }
+      return _helpers
+    })()
+  }
+  // when init fails after connecting (a failed migration or onInit), getPayload rejects without
+  // handing back the instance and drops it without payload.destroy(), so this layer has nothing
+  // to close; a pool that instance opened is Payload's to clean up
+  seed.promise.catch(() => {
+    seed.failedAt = Date.now()
+  })
+  _seed = seed
+  return seed.promise
+}
+
 export function seedPayloadCache({ config }: SeedPayloadCacheArgs): void {
-  if (_helpers || _seedPromise) return
-  _seedPromise = (async () => {
-    const payload = await getPayload({ config: await config })
-    _helpers = { ...createCacheHelpers(payload), payload }
-  })()
+  if (_config) return
+  _config = config
+  startSeed(config)
 }
 
 async function requireCacheHelpers(): Promise<CacheContext> {
   if (_helpers) return _helpers
-  if (_seedPromise) {
-    await _seedPromise
-    if (_helpers) return _helpers
+  if (_config) {
+    // one start at a time; a failed one answers every read with its error until the cooldown
+    // ends, then the next read connects again, as Payload's getPayload would on its own
+    const cooledDown = _seed?.failedAt !== undefined && Date.now() - _seed.failedAt >= SEED_RETRY_COOLDOWN_MS
+    return _seed && !cooledDown ? _seed.promise : startSeed(_config)
   }
   throw new Error(
     '[payload-www] seedPayloadCache({ config }) must be called before any query getter. ' +
@@ -45,6 +73,14 @@ async function requireCacheHelpers(): Promise<CacheContext> {
     '(app/global-not-found.tsx, a route handler, a custom layout) calls seedPayloadCache({ config }) itself, at module level.'
   )
 }
+
+// Every getter below runs in a long-lived 'use cache' scope, and whatever it returns is cached
+// until a tag busts it. So a getter returns null only for a document that is really absent, and
+// lets every other error (pool exhausted, timeout, refused connection) reject: Next does not
+// cache a rejected entry, so the next render reads again, and a prerendered page keeps its last
+// good version instead of being replaced by one without its header, footer or settings.
+// The revalidate finders' findDocByID passes payload's disableErrors, which turns only NotFound
+// (no such document) and Forbidden (read access denied) into null; database errors still throw.
 
 // payload's own default: the revalidate finders fall back to 0, which renders every upload as a bare id
 export const RENDER_DEPTH = 2
@@ -122,18 +158,15 @@ export async function queryGlobal<G extends string>(args: QueryGlobalArgs<G>): P
   'use cache'
   cacheLife('weeks')
   const { findGlobal } = await requireCacheHelpers()
-  try {
-    // no access check, as in 1.x: a header or footer that was never published would render empty
-    const result = await findGlobal(args.globalSlug as never, {
-      locale: args.locale,
-      draft: args.draft ?? false,
-      depth: args.depth ?? RENDER_DEPTH
-    } as never)
-    return (result ?? null) as unknown as DataFromGlobalSlug<G> | null
-  } catch (error) {
-    console.warn('[WWW] queryGlobal failed', { globalSlug: args.globalSlug, locale: args.locale, error: String(error) })
-    return null
-  }
+  // no access check, as in 1.x: a header or footer that was never published would render empty.
+  // without one, payload answers a global with no row with its defaults, never NotFound, so any
+  // error here is a failed read and rejects
+  const result = await findGlobal(args.globalSlug as never, {
+    locale: args.locale,
+    draft: args.draft ?? false,
+    depth: args.depth ?? RENDER_DEPTH
+  } as never)
+  return (result ?? null) as unknown as DataFromGlobalSlug<G> | null
 }
 
 export async function queryAllDocs<S extends string = string>(args: QueryListArgs<S>): Promise<DataFromCollectionSlug<S>[]> {

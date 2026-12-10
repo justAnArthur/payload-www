@@ -6,10 +6,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+A minor release: no API or type changes, but a read that fails now fails the render instead of
+quietly giving `null`, and a misspelled global slug now throws. See **Upgrading** below.
+
+### Changed
+
+- A failed database read is no longer cached as "no document" for weeks. `queryGlobal` caught
+  every error, logged a warning and returned `null` from inside its `'use cache'` scope
+  (`cacheLife('weeks')`), so one hiccup (an exhausted pool, a timeout, a blocked IP) cached a
+  missing `header`, `footer`, `site`, `system-routes` or settings global until an editor saved it,
+  and every page rendered without its header and footer or with default settings. Every query
+  getter now returns `null` only for a document that is really absent (payload's `NotFound`, or
+  `Forbidden` where the read is public) and lets any other error reject. Next does not cache a
+  rejected `'use cache'` entry, so the next render reads again.
+
+### Fixed
+
+- `seedPayloadCache` no longer keeps a failed start forever. When `getPayload` rejected (database
+  down at boot), every later read rethrew that rejection until the process restarted. Now the
+  failed start answers reads with its error for `SEED_RETRY_COOLDOWN_MS` (10 s) without opening
+  a connection, then the next read connects again. Reads that arrive together share one attempt,
+  so an outage costs each instance at most one connection attempt per 10 s: some database hosts
+  block an IP that opens many failed connections.
+
+### Upgrading
+
+- **A failed read fails the render.** A page that used to render with an empty header, footer or
+  settings global during a database outage now errors. A prerendered or ISR page keeps serving its
+  last good version; a dynamic render shows the route's error boundary (`error.tsx`), so give
+  routes one if they don't have it. A missing document still gives `null`, and pages still 404.
+- **A global slug the config doesn't have throws.** `queryGlobal({ globalSlug })` and
+  `localesFromGlobal({ globalSlug })` with a slug that isn't in `config.globals` (a typo, or a
+  global removed from the config) now throw payload's "The global with slug … can't be found"
+  instead of giving `null`, which made `localesFromGlobal` fall back to the static routing. Fix
+  the slug, or drop the resolver if the global is gone.
+- **During an outage at boot,** reads fail for up to 10 s after each failed connection attempt
+  instead of retrying on every read.
+
+## [3.1.1] - 2026-12-10
+
 **3.0.1 and 3.1.0 were tagged but never published to npm**: `prepublishOnly` failed in the
-publish job (see the publishing fix below). The latest published version is 3.0.0. Everything
-below, including the seed fix tagged as 3.0.1 and the `link({ skipUrlTranslation })` option tagged
-as 3.1.0, ships in the next published version.
+publish job (see the publishing fix below). 3.1.1 is the first version published after 3.0.0 and
+includes the seed fix tagged as 3.0.1 and the `link({ skipUrlTranslation })` option tagged as
+3.1.0.
 
 ### Added
 
