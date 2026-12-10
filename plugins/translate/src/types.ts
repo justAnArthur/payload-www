@@ -33,6 +33,20 @@ export type TranslatorConfig = {
   /** flag translated fields written in another locale's language (default true) */
   languageDetection?: boolean,
 
+  /**
+   * minutes a running translate job may go without progress before it counts as dead and is
+   * cancelled (default 15). a running task refreshes its job every quarter of this and at least
+   * once a minute, so a slow live job is never taken for a dead one
+   */
+  staleJobMinutes?: number,
+
+  /**
+   * groups of collections that share one url namespace, e.g. `[['pages', 'posts']]` when both live
+   * at `/<slug>`. a translated slug is checked against every collection in its group, not only its
+   * own. default: each collection is its own namespace
+   */
+  slugNamespaces?: CollectionSlug[][],
+
   
   _options?: {
     

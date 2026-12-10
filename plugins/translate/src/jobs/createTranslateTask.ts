@@ -5,6 +5,7 @@ import { translateOperation } from '../translate/operation'
 import { persistTranslation } from '../translate/persistTranslation'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { isTranslateMode, type TranslateMode, translateModeArgs } from '../utils/translateMode'
+import { assertJobNotCancelled, startJobHeartbeat } from './jobLiveness'
 
 
 
@@ -42,6 +43,17 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
     outputSchema: [{ name: 'failure', type: 'text', required: false }],
     retries: 3,
     handler: async (args) => {
+      const { job, req } = args as unknown as { job: { id: string }; req: import('payload').PayloadRequest }
+      const stopHeartbeat = startJobHeartbeat(req, job.id)
+      try {
+        return await runTranslateTask(args)
+      } finally {
+        stopHeartbeat()
+      }
+    }
+  }
+
+  async function runTranslateTask(args: Parameters<TranslateTaskConfig['handler']>[0]) {
       const { input, job, req } = args as unknown as {
         input: {
           id?: number | string
@@ -140,6 +152,9 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
           (result.translatedCount === 0 ? ' (field sync only)' : '')
       })
 
+      // a job cancelled as stale meanwhile must not write: its replacement may be running already
+      await assertJobNotCancelled(req, job.id)
+
       let persisted: Awaited<ReturnType<typeof persistTranslation>>
       try {
         persisted = await persistTranslation({
@@ -171,7 +186,6 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
       })
 
       return { output: { success: true } }
-    }
   }
 }
 

@@ -21,3 +21,5 @@ export type { CreateAutoTranslateCollectionHookOptions } from './createAutoTrans
 
 export { createAutoTranslateGlobalHook } from './createAutoTranslateGlobalHook'
 export type { CreateAutoTranslateGlobalHookOptions } from './createAutoTranslateGlobalHook'
+
+export { cancelStaleTranslateJobs, DEFAULT_STALE_JOB_MINUTES } from './cancelStaleTranslateJobs'

@@ -85,3 +85,41 @@ export const findEntityWithConfig = async (
     doc
   }
 }
+
+/**
+ * the document as the database holds it: no afterRead, so no `defaultValue` filled into a locale
+ * that was never saved, and every localized field keyed by locale (`{ sk: …, cs: … }`), the same
+ * shape on every adapter. it tells which values a target locale really has
+ */
+export const findStoredEntity = async ({ collectionSlug, globalSlug, id, req }: {
+  collectionSlug?: string
+  globalSlug?: string
+  id?: number | string
+  req: PayloadRequest
+}): Promise<Record<string, unknown>> => {
+  const { db } = req.payload
+
+  const doc = globalSlug
+    ? await db.findGlobal({ slug: globalSlug, req })
+    : await db.findOne({ collection: collectionSlug as CollectionSlug, where: { id: { equals: id } }, req })
+
+  return (doc ?? {}) as Record<string, unknown>
+}
+
+/** stored documents of one collection by id, for the review view's pages */
+export const findStoredEntities = async ({ collectionSlug, ids, req }: {
+  collectionSlug: string
+  ids: (number | string)[]
+  req: PayloadRequest
+}): Promise<Map<string, Record<string, unknown>>> => {
+  if (!ids.length) return new Map()
+
+  const { docs } = await req.payload.db.find({
+    collection: collectionSlug as CollectionSlug,
+    where: { id: { in: ids } },
+    pagination: false,
+    req
+  })
+
+  return new Map((docs as Record<string, unknown>[]).map((doc) => [String(doc.id), doc]))
+}

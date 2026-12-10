@@ -2,6 +2,7 @@ import type { WorkflowConfig, WorkflowHandler } from 'payload'
 import { JobCancelledError } from 'payload'
 
 import { recordTranslationFailure } from '../review/recordTranslationStatus'
+import { assertJobNotCancelled } from './jobLiveness'
 
 
 
@@ -61,6 +62,10 @@ export function createTranslateWorkflow(
       if (!collection && !global) {
         throw new Error('translateWorkflow: either `collection` or `global` must be provided')
       }
+
+      // Payload marks every job of a batch processing up front; one cancelled as stale while it
+      // waited must not start
+      await assertJobNotCancelled(req, job.id)
 
       if (typeof req.payload.config.localization !== 'object') {
         req.payload.logger.error({

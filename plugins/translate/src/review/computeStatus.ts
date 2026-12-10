@@ -5,6 +5,7 @@ import { looksUntranslated } from '../utils/looksUntranslated'
 import { samePlaceholders } from '../utils/placeholders'
 import { plainText } from '../utils/plainText'
 import { isOpaqueText } from '../utils/isOpaqueText'
+import { richTextIsSet } from '../utils/richTextIsSet'
 
 export type FieldState = 'identical' | 'missing' | 'ok' | 'placeholders' | 'wrongLanguage'
 
@@ -31,7 +32,8 @@ export type LocaleSummary = {
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 const classify = (field: TranslatableField, sourceText: string, targetText: string): FieldState => {
-  if (!normalize(targetText)) return 'missing'
+  // rich text holding only an image or a block is set: a job keeps it, so it is not missing
+  if (!normalize(targetText)) return field.type === 'richText' && richTextIsSet(field.target) ? 'ok' : 'missing'
 
   if (field.type === 'json' && !samePlaceholders(sourceText, targetText)) return 'placeholders'
 
@@ -53,7 +55,8 @@ export const computeStatus = (
 
   for (const field of fields) {
     const sourceText = plainText(field.source)
-    if (!normalize(sourceText)) continue
+    // an image-only rich text source still fills an empty target
+    if (!normalize(sourceText) && !(field.type === 'richText' && richTextIsSet(field.source))) continue
 
     const targetText = normalize(plainText(field.target))
     const state = classify(field, sourceText, targetText)

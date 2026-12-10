@@ -9,6 +9,7 @@ import { createAutoTranslateGlobalHook } from '../jobs/createAutoTranslateGlobal
 import { createTranslateTask } from '../jobs/createTranslateTask'
 import { createTranslateWorkflow } from '../jobs/createTranslateWorkflow'
 import { TRANSLATE_TASK_SLUG, TRANSLATE_WORKFLOW_SLUG } from '../jobs/constants'
+import { cancelStaleTranslateJobs, DEFAULT_STALE_JOB_MINUTES } from '../jobs/cancelStaleTranslateJobs'
 
 import type { CreateAutoTranslateCollectionHookOptions } from '../jobs/createAutoTranslateCollectionHook'
 import type { CreateAutoTranslateGlobalHookOptions } from '../jobs/createAutoTranslateGlobalHook'
@@ -26,13 +27,17 @@ const jobs: {
   createTranslateWorkflow: typeof createTranslateWorkflow
   createAutoTranslateCollectionHook: typeof createAutoTranslateCollectionHook
   createAutoTranslateGlobalHook: typeof createAutoTranslateGlobalHook
+  cancelStaleTranslateJobs: typeof cancelStaleTranslateJobs
+  DEFAULT_STALE_JOB_MINUTES: number
 } = {
   TRANSLATE_TASK_SLUG,
   TRANSLATE_WORKFLOW_SLUG,
   createTranslateTask,
   createTranslateWorkflow,
   createAutoTranslateCollectionHook,
-  createAutoTranslateGlobalHook
+  createAutoTranslateGlobalHook,
+  cancelStaleTranslateJobs,
+  DEFAULT_STALE_JOB_MINUTES
 }
 
 export default jobs
@@ -43,7 +48,9 @@ export {
   createTranslateTask,
   createTranslateWorkflow,
   createAutoTranslateCollectionHook,
-  createAutoTranslateGlobalHook
+  createAutoTranslateGlobalHook,
+  cancelStaleTranslateJobs,
+  DEFAULT_STALE_JOB_MINUTES
 }
 
 export type {

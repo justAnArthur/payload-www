@@ -6,6 +6,7 @@ import { hasText } from '../utils/hasText'
 import { isEmpty } from '../utils/isEmpty'
 import { isOpaqueText } from '../utils/isOpaqueText'
 import { looksUntranslated } from '../utils/looksUntranslated'
+import { richTextIsSet } from '../utils/richTextIsSet'
 import { sanitizeSlug } from '../utils/sanitizeSlug'
 import { traverseRichText } from './traverseRichText'
 import type { TranslatableField, ValueToTranslate } from './types'
@@ -15,6 +16,11 @@ const joinPath = (base: string | undefined, segment: string) =>
   base ? `${base}.${segment}` : segment
 
 type Row = Record<string, unknown> & { id?: string; blockType?: string; blockName?: string }
+
+export type StoredTarget = { locale: string; sibling: Record<string, unknown> | undefined }
+
+const asObject = (value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 
 type TraverseArgs = {
   dataFrom: Record<string, unknown>
@@ -34,38 +40,40 @@ type TraverseArgs = {
   syncedValues: { count: number }
   /** called for every translatable field, whether or not it gets queued; used by the review view */
   onField?: (field: TranslatableField) => void
+  /**
+   * the target as the database holds it (`payload.db`, no afterRead): localized fields keyed by
+   * locale and no default values filled in. it decides whether the target locale has a value;
+   * `translatedData` comes from afterRead, which fills a field's `defaultValue` into a locale that
+   * was never saved. `sibling` follows the walk. without it, `translatedData` decides
+   */
+  stored?: StoredTarget
 
   _options?: {
     additionalTraverseRichText?: Parameters<typeof traverseRichText>[0]['additionalTraverseRichText']
   }
 }
 
+/** a target value nobody set yet; `false`, `0` and any other stored value count as set */
+const isUnset = (value: unknown) =>
+  value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+
 /**
- * rows for a localized array/blocks field in the target locale. existing rows are reused by
- * index (same block type) so ids, `blockName` and untranslatable values survive a re-run.
- * each row starts as a clone of its source row: fields the traversal skips (empty rich text,
- * empty text/json) must still reach the target payload, or required-field validation fails.
+ * rows for a localized array/blocks field the target locale has none of: fresh clones of the
+ * source rows, so fields the traversal skips (empty rich text, empty text/json) still reach the
+ * target payload and required-field validation passes. ids are new: a row id is unique across
+ * locales, so a target row never shares its source row's id.
  */
-const buildLocalizedRows = (from: Row[], existing: Row[], isBlocks: boolean, emptyOnly?: boolean): Row[] => {
-  const sameShape =
-    existing.length === from.length &&
-    (!isBlocks || existing.every((row, index) => row.blockType === from[index].blockType))
+const buildLocalizedRows = (from: Row[], isBlocks: boolean): Row[] =>
+  from.map((row) => ({
+    ...structuredClone(row),
+    id: ObjectID().toHexString(),
+    ...(isBlocks ? { blockType: row.blockType, blockName: row.blockName } : {})
+  }))
 
-  if (emptyOnly && sameShape) return existing
-
-  return from.map((row, index) => {
-    const previous = existing[index] && (!isBlocks || existing[index].blockType === row.blockType)
-      ? existing[index]
-      : undefined
-
-    return {
-      ...structuredClone(row),
-      ...(previous ?? {}),
-      id: previous?.id ?? ObjectID().toHexString(),
-      ...(isBlocks ? { blockType: row.blockType, blockName: row.blockName ?? previous?.blockName } : {})
-    }
-  })
-}
+/** target rows that line up with the source by position: same count and, for blocks, the same block type at each index */
+const sameShape = (from: Row[], existing: Row[], isBlocks: boolean) =>
+  existing.length === from.length &&
+  (!isBlocks || existing.every((row, index) => row.blockType === from[index].blockType))
 
 export const traverseFields = (args: TraverseArgs) => {
   const {
@@ -80,15 +88,43 @@ export const traverseFields = (args: TraverseArgs) => {
     valuesToTranslate,
     syncedValues,
     onField,
+    stored,
     _options
   } = args
   const { additionalTraverseRichText } = _options ?? {}
   const siblingDataFrom = args.siblingDataFrom ?? dataFrom
   const siblingDataTranslated = args.siblingDataTranslated ?? translatedData
 
+  // the field's value in the target locale as stored; a localized field is keyed by locale there
+  // unless a localized parent already is
+  const storedValue = (field: { name: string; localized?: boolean }) => {
+    const value = stored?.sibling?.[field.name]
+    return field.localized && !localizedParent ? asObject(value)?.[stored?.locale ?? ''] : value
+  }
+
+  const storedChild = (value: unknown): StoredTarget | undefined =>
+    stored ? { locale: stored.locale, sibling: asObject(value) } : undefined
+
+  type IsSet = (value: unknown) => boolean
+  const notUnset: IsSet = (value) => !isUnset(value)
+
+  // whether the target locale holds a value; the stored document decides when there is one, since
+  // afterRead fills a `defaultValue` into a locale that was never saved
+  const hasTarget = (field: { name: string; localized?: boolean }, isSet: IsSet = notUnset) =>
+    isSet(stored ? storedValue(field) : siblingDataTranslated[field.name])
+
+  // the target's value as afterRead shows it, or undefined when the target locale holds none. the
+  // stored value only decides set or unset: it may carry what afterRead hides (read access, `hidden`)
+  const targetOf = (field: { name: string; localized?: boolean }, isSet: IsSet = notUnset) =>
+    hasTarget(field, isSet) ? siblingDataTranslated[field.name] : undefined
+
+  // a value the target holds that afterRead hides from this read: never reported, never written
+  const isHidden = (field: { name: string; localized?: boolean }, isSet: IsSet = notUnset) =>
+    hasTarget(field, isSet) && siblingDataTranslated[field.name] === undefined
+
   // in fill-only modes a target is kept unless it is empty, or still the source copy when asked
-  const keepsTarget = (source: unknown, target: unknown, path?: string) =>
-    Boolean(emptyOnly) && hasText(target) &&
+  const keepsTarget = (source: unknown, target: unknown, path: string | undefined, targetSet: boolean) =>
+    Boolean(emptyOnly) && targetSet &&
     !(retranslateIdentical && (looksUntranslated(source, target) || Boolean(isWrongLanguage?.(target, path))))
 
   const recurse = (overrides: Partial<TraverseArgs> & Pick<TraverseArgs, 'fields'>) =>
@@ -123,7 +159,8 @@ export const traverseFields = (args: TraverseArgs) => {
             localizedParent: localizedParent || ('localized' in tab && Boolean(tab.localized)),
             path: hasName ? joinPath(path, tab.name) : path,
             siblingDataFrom: tabDataFrom,
-            siblingDataTranslated: tabDataTranslated
+            siblingDataTranslated: tabDataTranslated,
+            stored: hasName ? storedChild(storedValue({ name: tab.name, localized: 'localized' in tab && Boolean(tab.localized) })) : stored
           })
         }
 
@@ -148,7 +185,8 @@ export const traverseFields = (args: TraverseArgs) => {
           localizedParent: localizedParent || Boolean(field.localized),
           path: joinPath(path, field.name),
           siblingDataFrom: groupDataFrom,
-          siblingDataTranslated: siblingDataTranslated[field.name] as Record<string, unknown>
+          siblingDataTranslated: siblingDataTranslated[field.name] as Record<string, unknown>,
+          stored: storedChild(storedValue(field))
         })
 
         break
@@ -161,47 +199,60 @@ export const traverseFields = (args: TraverseArgs) => {
 
         if (isEmpty(rowsFrom) || !Array.isArray(rowsFrom)) break
 
-        const existing = Array.isArray(siblingDataTranslated[field.name])
+        const current = Array.isArray(siblingDataTranslated[field.name])
           ? (siblingDataTranslated[field.name] as Row[])
           : []
+        const kept = stored ? storedValue(field) : current
+        const storedRows = Array.isArray(kept) ? kept as Row[] : []
 
         const localized = Boolean(field.localized || localizedParent)
 
-        // row count drift is a change no resolver will ever report; it must still persist
-        if (localized && existing.length !== rowsFrom.length) syncedValues.count++
+        // walks each source row against the target row at the same index
+        const walk = (rows: Row[], rowsStored: Row[] | undefined, overrides: Partial<TraverseArgs> = {}) =>
+          rowsFrom.forEach((rowFrom, index) => {
+            const row = rows[index]
+            if (!row) return
 
-        const rows = localized
-          ? buildLocalizedRows(rowsFrom, existing, isBlocks, emptyOnly)
-          : existing.length ? existing : structuredClone(rowsFrom)
+            const block = isBlocks ? field.blocks.find((each) => each.slug === rowFrom.blockType) : undefined
+            if (isBlocks && (!block || row.blockType !== rowFrom.blockType)) return
 
-        rows.forEach((row, index) => {
-          const rowFrom = rowsFrom[index]
-          if (!rowFrom) return
-
-          if (!isBlocks) {
             recurse({
-              fields: field.fields,
+              fields: block ? block.fields : (field as { fields: Field[] }).fields,
               localizedParent: localized,
-              path: `${joinPath(path, field.name)}[${index}]`,
+              path: `${joinPath(path, field.name)}[${index}]${block ? `(${rowFrom.blockType})` : ''}`,
               siblingDataFrom: rowFrom,
-              siblingDataTranslated: row
+              siblingDataTranslated: row,
+              stored: storedChild(rowsStored?.[index]),
+              ...overrides
             })
-            return
-          }
-
-          const block = field.blocks.find((each) => each.slug === row.blockType)
-          if (!block) return
-
-          recurse({
-            fields: block.fields,
-            localizedParent: localized,
-            path: `${joinPath(path, field.name)}[${index}](${row.blockType})`,
-            siblingDataFrom: rowFrom,
-            siblingDataTranslated: row
           })
-        })
 
-        siblingDataTranslated[field.name] = rows
+        // a non-localized array shares its rows with every locale; only localized leaves inside differ
+        if (!localized) {
+          const rows = current.length ? current : structuredClone(rowsFrom)
+          walk(rows, storedRows)
+          siblingDataTranslated[field.name] = rows
+          break
+        }
+
+        // the target locale has no rows yet: build them from the source. every text in them is
+        // the source copy, so it is translated whatever the mode
+        if (storedRows.length === 0) {
+          const rows = buildLocalizedRows(rowsFrom, isBlocks)
+          syncedValues.count++
+          walk(rows, undefined, { emptyOnly: false, retranslateIdentical: false })
+          siblingDataTranslated[field.name] = rows
+          break
+        }
+
+        // the target locale has its own rows. no mode adds, drops or reorders them: rows carry no
+        // link to their source row, so a row the locale added on purpose (an extra nav or legal link,
+        // its own office) can't be told apart from an out-of-date one. rows that line up with the
+        // source by position and block type are walked like any other fields, by mode: `missing`
+        // fills their empty fields. anything else is left alone, and not reported to the review
+        // view either, since no job would change it
+        if (sameShape(rowsFrom, storedRows, isBlocks) && sameShape(rowsFrom, current, isBlocks))
+          walk(current, stored ? storedRows : undefined)
 
         break
       }
@@ -220,11 +271,19 @@ export const traverseFields = (args: TraverseArgs) => {
       case 'radio':
       case 'relationship':
       case 'select':
-      case 'upload':
-        if (JSON.stringify(siblingDataTranslated[field.name]) !== JSON.stringify(siblingDataFrom[field.name]))
-          syncedValues.count++
-        siblingDataTranslated[field.name] = siblingDataFrom[field.name]
+      case 'upload': {
+        const value = siblingDataFrom[field.name]
+        const current = siblingDataTranslated[field.name]
+
+        // a localized value the target already holds is that locale's own choice: no mode copies
+        // over it. a non-localized value is shared by every locale, so copying it changes nothing
+        if ((field.localized || localizedParent) && hasTarget(field)) break
+        if (isUnset(value)) break
+
+        if (JSON.stringify(current) !== JSON.stringify(value)) syncedValues.count++
+        siblingDataTranslated[field.name] = value
         break
+      }
 
       case 'json': {
         if (!(field.localized || localizedParent)) break
@@ -233,11 +292,13 @@ export const traverseFields = (args: TraverseArgs) => {
         if (isEmpty(jsonDataFrom)) break
 
         const jsonPath = joinPath(path, field.name)
-        const current = siblingDataTranslated[field.name]
+        const jsonSet: IsSet = (value) => !isEmpty(value)
+        if (isHidden(field, jsonSet)) break
+        const current = targetOf(field, jsonSet)
         const currentIsObject = Boolean(current) && typeof current === 'object'
 
-        // missing-only keeps every key the target already has, and translates the gaps
-        const jsonDataTranslated = emptyOnly && currentIsObject
+        // every mode keeps the keys only the target has; strings follow the mode, other values fill gaps
+        const jsonDataTranslated = currentIsObject
           ? structuredClone(current) as Record<string, unknown>
           : structuredClone(jsonDataFrom) as Record<string, unknown>
 
@@ -255,10 +316,14 @@ export const traverseFields = (args: TraverseArgs) => {
               onField?.({ path: keyPath, type: 'json', source: value, target: previous })
 
               if (!value.trim()) continue
-              if (keepsTarget(value, previous, keyPath)) continue
+              if (keepsTarget(value, previous, keyPath, hasText(previous))) continue
+
+              if (isOpaqueText(value)) {
+                if (!hasText(previous)) target[key] = value
+                continue
+              }
 
               target[key] = value
-              if (isOpaqueText(value)) continue
 
               valuesToTranslate.push({
                 onTranslate: (translated) => {
@@ -289,9 +354,12 @@ export const traverseFields = (args: TraverseArgs) => {
         if (field.name === 'blockName' || field.name === 'id') break
 
         const value = siblingDataFrom[field.name]
-        const current = siblingDataTranslated[field.name]
-        const fieldPath = joinPath(path, field.name)
         const isSlug = field.name === 'slug'
+        // a stored '' is a slug (the index), not an empty field
+        const textSet: IsSet = isSlug ? (each) => typeof each === 'string' : hasText
+        if (isHidden(field, textSet)) break
+        const current = targetOf(field, textSet)
+        const fieldPath = joinPath(path, field.name)
 
         onField?.({ path: fieldPath, type: isSlug ? 'slug' : 'text', source: value, target: current })
 
@@ -310,10 +378,11 @@ export const traverseFields = (args: TraverseArgs) => {
 
         if (typeof value !== 'string' || !value.trim()) break
 
-        if (isSlug ? hasSlug : keepsTarget(value, current, fieldPath)) break
+        if (isSlug ? hasSlug : keepsTarget(value, current, fieldPath, current !== undefined)) break
 
+        // urls, emails and other opaque values are copied, not translated, and only into an empty target
         if (isOpaqueText(value)) {
-          siblingDataTranslated[field.name] = value
+          if (current === undefined) siblingDataTranslated[field.name] = value
           break
         }
 
@@ -348,19 +417,22 @@ export const traverseFields = (args: TraverseArgs) => {
         if (!(field.localized || localizedParent)) break
 
         const richTextDataFrom = siblingDataFrom[field.name]
-        const current = siblingDataTranslated[field.name]
+        // any content counts as set: a target holding only an image or a block is not empty
+        if (isHidden(field, richTextIsSet)) break
+        const current = targetOf(field, richTextIsSet)
         const richTextPath = joinPath(path, field.name)
 
         onField?.({ path: richTextPath, type: 'richText', source: richTextDataFrom, target: current })
 
-        if (!richTextDataFrom || !hasText(richTextDataFrom)) {
+        if (!richTextDataFrom) break
+
+        if (!richTextIsSet(richTextDataFrom)) {
           // carry the empty structure over: a missing required richText fails validation
-          if (richTextDataFrom && current === undefined) {
+          if (siblingDataTranslated[field.name] === undefined)
             siblingDataTranslated[field.name] = structuredClone(richTextDataFrom)
-          }
           break
         }
-        if (keepsTarget(richTextDataFrom, current, richTextPath)) break
+        if (keepsTarget(richTextDataFrom, current, richTextPath, current !== undefined)) break
 
         const isSlate = Array.isArray(richTextDataFrom)
         const isLexical = typeof richTextDataFrom === 'object' && 'root' in richTextDataFrom
@@ -369,6 +441,7 @@ export const traverseFields = (args: TraverseArgs) => {
 
         // work on a copy; the source document must stay untouched
         const richTextTranslated = structuredClone(richTextDataFrom) as Record<string, unknown> | unknown[]
+        const previous = siblingDataTranslated[field.name]
         siblingDataTranslated[field.name] = richTextTranslated
 
         let richTextNodeIndex = 0
@@ -387,9 +460,17 @@ export const traverseFields = (args: TraverseArgs) => {
           ? [(richTextTranslated as Record<string, unknown>).root]
           : (richTextTranslated as unknown[])
 
+        const queuedBefore = valuesToTranslate.length
         for (const root of roots) {
           if (root && typeof root === 'object')
             traverseRichText({ onText, root: root as Record<string, unknown>, additionalTraverseRichText })
+        }
+
+        // nothing to translate (only images or blocks without text): a copy of content, which like
+        // any non-text value only fills an empty target, and must still be persisted
+        if (valuesToTranslate.length === queuedBefore) {
+          if (current === undefined) syncedValues.count++
+          else siblingDataTranslated[field.name] = previous
         }
 
         break

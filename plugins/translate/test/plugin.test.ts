@@ -116,7 +116,8 @@ describe('the host jobs config', () => {
 
 describe('loadJobsProgress', () => {
   const progressRequest = (config: Config, collections: Record<string, unknown>) => ({
-    payload: { config, collections, count: async () => ({ totalDocs: 2 }) }
+    // no job is stale: the find for stale jobs comes back empty
+    payload: { config, collections, count: async () => ({ totalDocs: 2 }), find: async () => ({ docs: [] }) }
   }) as never
 
   it('counts the translate jobs when they are registered', async () => {
@@ -162,5 +163,76 @@ describe('bulk translation with autoTranslate off', () => {
     const run = Promise.resolve().then(() => bulkEndpoint(config).handler(bulkRequest(config, [], {})))
 
     await expect(run).rejects.toThrow('The translate workflow or the payload-jobs collection is missing from the Payload config')
+  })
+})
+
+describe('the wrapped jobs run endpoint', () => {
+  const runEndpointOf = (config: Config, hostRun: Endpoint['handler']) => {
+    const collection = config.jobs!.jobsCollectionOverrides!({
+      defaultJobsCollection: { ...defaultJobsCollection(), endpoints: [{ path: '/run', method: 'get', handler: hostRun }] }
+    })
+    return (collection.endpoints as Endpoint[]).find(({ path }) => path === '/run')!
+  }
+
+  const requestFor = (config: Config, find: () => Promise<unknown>) => {
+    const errors: string[] = []
+    const req = {
+      payload: {
+        config,
+        logger: { error: ({ msg }: { msg: string }) => errors.push(msg), warn: () => {} },
+        find
+      }
+    }
+    return { req, errors }
+  }
+
+  it('still runs the queue when cancelling stale jobs fails, and logs why', async () => {
+    let ran = 0
+    const config = build({ autoTranslate: false }, { access: { run: () => true } })
+    const endpoint = runEndpointOf(config, async () => { ran++; return Response.json({ message: 'ok' }) })
+    const { req, errors } = requestFor(config, async () => { throw new Error('database unreachable') })
+
+    const response = await endpoint.handler(req as never)
+
+    expect(ran).toBe(1)
+    expect(response.status).toBe(200)
+    expect(errors).toEqual(['[translate] could not cancel stale translate jobs; running the queue anyway'])
+  })
+
+  it('asks the host\'s access function once per request, sharing its answer with Payload\'s handler', async () => {
+    let asked = 0
+    let cancelled = 0
+    const config = build({ autoTranslate: false }, { access: { run: () => { asked++; return true } } })
+    const endpoint = runEndpointOf(config, async (req) => {
+      // what Payload's handler does first
+      await req.payload.config.jobs.access.run({ req })
+      return Response.json({ message: 'ok' })
+    })
+    const { req } = requestFor(config, async () => { cancelled++; return { docs: [] } })
+
+    await endpoint.handler(req as never)
+
+    expect(asked).toBe(1)
+    expect(cancelled).toBe(1)
+  })
+
+  it('cancels nothing for a caller the host does not allow to run jobs', async () => {
+    let cancelled = 0
+    const config = build({ autoTranslate: false }, { access: { run: () => false } })
+    const endpoint = runEndpointOf(config, async () => Response.json({ message: 'Unauthorized' }, { status: 401 }))
+    const { req } = requestFor(config, async () => { cancelled++; return { docs: [] } })
+
+    expect((await endpoint.handler(req as never)).status).toBe(401)
+    expect(cancelled).toBe(0)
+  })
+
+  it('fails at startup when a later override dropped the wrapper', async () => {
+    const config = build({ autoTranslate: false }, {
+      jobsCollectionOverrides: ({ defaultJobsCollection: collection }) => ({ ...collection, endpoints: [{ path: '/run', method: 'get', handler: async () => Response.json({}) }] })
+    })
+    const jobs = config.jobs!.jobsCollectionOverrides!({ defaultJobsCollection: { ...defaultJobsCollection(), endpoints: [] } })
+    const payload = { collections: { 'payload-jobs': { config: jobs } } }
+
+    await expect((config.onInit as (payload: unknown) => Promise<void>)(payload)).rejects.toThrow('no longer cancels stale translate jobs first')
   })
 })
