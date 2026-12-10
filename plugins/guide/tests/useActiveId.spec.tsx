@@ -80,11 +80,26 @@ describe('useActiveId', () => {
     expect(seen[0]).toBe('three')
   })
 
-  it('stops listening when unmounted', async () => {
+  it('removes the scroll and resize listeners it added when unmounted', async () => {
     act(() => root.unmount())
-    const before = seen[0]
-    await scrollTo({ one: -2400, two: -1000, three: 290 })
-    expect(seen[0]).toBe(before)
+    const added = vi.spyOn(window, 'addEventListener')
+    const removed = vi.spyOn(window, 'removeEventListener')
+    root = createRoot(container)
+    await act(async () => root.render(<Probe list={ids}/>))
+
+    const listenerFor = (spy: typeof added, type: string) => spy.mock.calls.find(([event]) => event === type)?.[1]
+    const onScroll = listenerFor(added, 'scroll')
+    const onResize = listenerFor(added, 'resize')
+    expect(onScroll).toBeTypeOf('function')
+    expect(onResize).toBeTypeOf('function')
+    expect(listenerFor(removed, 'scroll')).toBeUndefined()
+
+    act(() => root.unmount())
+    expect(listenerFor(removed, 'scroll')).toBe(onScroll)
+    expect(listenerFor(removed, 'resize')).toBe(onResize)
+
+    added.mockRestore()
+    removed.mockRestore()
     root = createRoot(container)
   })
 })
