@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import * as React from 'react'
 import { isIndexSlug, paramsSlugToSlug, shapeHasIndexPath, type SlugShape, slugToParamsSlug } from '../metadata/slug'
 import { type HomeDocs, queryAllDocs, queryAllLocaleSlugs, queryDoc, queryHomeDocs, RENDER_DEPTH, seedPayloadCache } from '../metadata/query'
+import { SLUG_FIELD } from '../../revalidate/contentLists'
 import { setRequestLocale } from "next-intl/server"
 import { type GenerateStaticParamsProps, NextPageProps } from "./utils/checkParams"
 import { buildAlternates, type PagePathPrefix, resolvePagePathPrefix, RoutingConfig } from "./utils/buildLocalizedPath"
@@ -104,16 +105,21 @@ export function createCollectionPageExports<S extends string = 'pages'>(
 
   const getRouting = () => resolveRouting(routing, resolveLocales)
 
+  const readHomeDocs = () => queryHomeDocs({ collectionSlug, slugField: SLUG_FIELD, draft: false })
+
   // the locales whose root serves the document
   const homeLocalesOf = ({ ids }: HomeDocs, id: unknown) =>
     Object.keys(ids).filter(locale => ids[locale] === id)
 
   async function alternatesOf(locale: string, routing: RoutingConfig, id: number | string) {
-    const [localesSlug, homes] = await Promise.all([
-      queryAllLocaleSlugs({ id, collectionSlug }),
-      queryHomeDocs({ collectionSlug })
-    ])
-    return buildAlternates(locale, localesSlug ?? {}, pagePathPrefix, { routing, siteUrl, homeLocales: homeLocalesOf(homes, id) })
+    const localesSlug = (await queryAllLocaleSlugs({ id, collectionSlug })) ?? {}
+    // only a locale the document has no slug in can be served by its root. a page with a slug in
+    // every served locale skips the read, and with it the collection's list tag, so an edit to
+    // another page leaves its metadata cached
+    const homeLocales = routing.locales.some(served => !localesSlug[served])
+      ? homeLocalesOf(await readHomeDocs(), id)
+      : []
+    return buildAlternates(locale, localesSlug, pagePathPrefix, { routing, siteUrl, homeLocales })
   }
 
   async function fetchDoc(locale: string, slug: string) {
@@ -232,7 +238,7 @@ export function createCollectionPageExports<S extends string = 'pages'>(
   async function readDocs(docLocale: string, routing: RoutingConfig) {
     const [docs, homes] = await Promise.all([
       queryAllDocs({ collectionSlug, locale: docLocale }),
-      queryHomeDocs({ collectionSlug })
+      readHomeDocs()
     ])
 
     const entries = await Promise.all(docs.map(async doc => {
@@ -299,26 +305,26 @@ export function createCollectionPageExports<S extends string = 'pages'>(
   }
 
   /**
-   * One entry per document, at its URL in the default locale, with every locale it has a page in as
-   * an alternate. A document missing from the default locale is listed at its URL in the first
-   * served locale it has a page in, so it neither drops out nor lands on the home page's URL. One
-   * listing read, in the default locale: the alternates already carry every other locale's URL.
+   * One entry per page per locale it has a page in, each with the same alternates (every locale of
+   * the page, and `x-default`), as Google asks for localized sitemaps. One listing read, in the
+   * default locale: each document's alternates already carry its URL in every other locale.
    */
   async function generateSitemap(): Promise<MetadataRoute.Sitemap> {
     const routing = await getRouting()
     const { entries, homes } = await readDocs(routing.defaultLocale, routing)
 
-    // without a home page an optional catch-all route serves nothing at "/": say why, loudly
-    if (shapeHasIndexPath(slugShape) && entries.length && !homes.candidates.length)
+    // without a home page an optional catch-all route serves nothing at "/": say why, loudly.
+    // an unlocalized slug has no per-locale home page to find, so there is nothing to check
+    if (homes.localized && shapeHasIndexPath(slugShape) && entries.length && !homes.candidates.length)
       console.error(
         `[payload-www] ${collectionSlug}: no document stores an empty slug, so no home page is served at the ` +
         `locale roots and none is in the sitemap. Set the home page's slug to empty.`
       )
 
-    return entries.flatMap(({ languages, canonical, lastModified }) => {
-      const url = canonical ?? routing.locales.map(locale => languages[locale]).find(Boolean)
-      return url === undefined ? [] : [{ url, alternates: { languages, canonical: url }, lastModified }]
-    })
+    return entries.flatMap(({ languages, lastModified }) =>
+      routing.locales.flatMap(locale => languages[locale] === undefined
+        ? []
+        : [{ url: languages[locale], alternates: { languages }, lastModified }]))
   }
 
   generateSitemap.getServerSideURL = getServerSideURL

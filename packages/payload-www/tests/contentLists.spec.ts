@@ -22,18 +22,23 @@ const posts: CollectionConfig = {
   ]
 }
 
+const pages: CollectionConfig = {
+  slug: 'pages',
+  fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text', localized: true }]
+}
+
 const media: CollectionConfig = { slug: 'media', custom: { revalidate: false }, fields: [{ name: 'alt', type: 'text' }] }
 
 type Marker = { lists: Record<string, string[]>; options: { collections: Record<string, { lists: Record<string, string[]> }> } }
 
 async function build(options = {}) {
-  const config = await revalidateWithContentLists(options)({ collections: [posts, media] } as Config)
+  const config = await revalidateWithContentLists(options)({ collections: [posts, pages, media] } as Config)
   return { config, marker: config.custom?.payloadRevalidate as Marker }
 }
 
-async function save(doc: Record<string, unknown>, previousDoc: Record<string, unknown>) {
+async function save(doc: Record<string, unknown>, previousDoc: Record<string, unknown>, collection = 'posts') {
   const { config } = await build()
-  const hook = config.collections?.find((c) => c.slug === 'posts')?.hooks?.afterChange?.at(-1) as CollectionAfterChangeHook
+  const hook = config.collections?.find((c) => c.slug === collection)?.hooks?.afterChange?.at(-1) as CollectionAfterChangeHook
   await hook({ doc, previousDoc, operation: 'update', req: { context: {} } } as never)
   return updateTag.mock.calls.flat()
 }
@@ -67,6 +72,20 @@ describe('revalidateWithContentLists', () => {
     const busted = await save({ id: 1, title: 'new', _status: 'published' }, { id: 1, title: 'old', _status: 'published' })
 
     expect(busted).toContain('posts:list:content')
+  })
+
+  it('declares a slug list on collections with a slug field', async () => {
+    const { marker } = await build()
+
+    expect(marker.options.collections.pages.lists.slugs).toEqual(['slug'])
+    expect(marker.options.collections.posts.lists.slugs).toBeUndefined()
+  })
+
+  it('busts the slug list on a slug change only', async () => {
+    const page = { id: 1, title: 'Home', slug: '', _status: 'published' }
+
+    expect(await save({ ...page, title: 'Start' }, page, 'pages')).not.toContain('pages:list:slugs')
+    expect(await save({ ...page, slug: 'start' }, page, 'pages')).toContain('pages:list:slugs')
   })
 
   it('leaves the content list alone on a save that changes nothing', async () => {

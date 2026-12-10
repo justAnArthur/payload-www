@@ -14,7 +14,7 @@ import { tagsFor } from '@pro-laico/payload-revalidate'
 import { cacheLife } from 'next/cache'
 import { getPayload } from 'payload'
 import { isIndexSlug } from './slug'
-import { CONTENT_LIST } from '../../revalidate/contentLists'
+import { CONTENT_LIST, SLUG_FIELD, SLUG_LIST } from '../../revalidate/contentLists'
 
 type CacheContext = CacheHelpers & { payload: Payload }
 
@@ -136,7 +136,7 @@ export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs
   'use cache'
   cacheLife('weeks')
   const { findDoc } = await requireCacheHelpers()
-  const slugField = args.slugField ?? 'slug'
+  const slugField = args.slugField ?? SLUG_FIELD
   const find = (where: Where) => findDoc(args.collectionSlug as CollectionSlug, {
     where,
     locale: args.locale,
@@ -151,7 +151,7 @@ export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs
   // was never written in (that column is null). serve the home page queryHomeDocs picks for the
   // locale then: a null slug alone also marks every other document missing from this locale
   const homeId = !result && isIndexSlug(args.slug)
-    ? (await queryHomeDocs({ collectionSlug: args.collectionSlug, slugField })).ids[args.locale]
+    ? (await queryHomeDocs({ collectionSlug: args.collectionSlug, slugField, draft: args.draft ?? false })).ids[args.locale]
     : undefined
   const doc = result ?? (homeId !== undefined ? await find({ id: { equals: homeId } }) : null)
 
@@ -161,6 +161,8 @@ export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs
 type DocId = number | string
 
 export type HomeDocs = {
+  /** Whether the slug is localized. Without localization there is one slug column and no per-locale home page. */
+  localized: boolean
   /** The document served at each locale root, by locale. A locale with no home page is absent. */
   ids: Record<string, DocId>
   /** Every document storing an empty slug in some locale, lowest id first. */
@@ -172,29 +174,37 @@ export type HomeDocs = {
  * the unique slug field allows once per locale. In a locale no document stores '' in, it is the
  * document storing '' in payload's default locale, else the one with the lowest id. Several
  * documents storing '' (in different locales) are logged, since that is usually an editing mistake.
- * One cached read for the whole collection.
+ *
+ * One cached read for the whole collection, tagged with the slug-scoped list only: it refreshes
+ * when a document joins or leaves the collection or a slug changes, not on every content edit.
+ * Every argument is required so every caller shares one cache entry.
  */
-export async function queryHomeDocs(args: { collectionSlug: string; slugField?: string }): Promise<HomeDocs> {
+export async function queryHomeDocs(args: { collectionSlug: string; slugField: string; draft: boolean }): Promise<HomeDocs> {
   'use cache'
   cacheLife('weeks')
-  const { payload } = await requireCacheHelpers()
+  const { payload, cacheIds } = await requireCacheHelpers()
   const localization = payload.config.localization
   // an unlocalized slug field has one column: the plain '' lookup in queryDocBySlug finds the home page
-  if (!localization) return { ids: {}, candidates: [] }
+  if (!localization) return { localized: false, ids: {}, candidates: [] }
 
-  const slugField = args.slugField ?? 'slug'
+  const { collectionSlug, slugField, draft } = args
   const { localeCodes, defaultLocale } = localization
-  const { docs } = await queryDocs({
-    collectionSlug: args.collectionSlug,
+  const result = await payload.find({
+    collection: collectionSlug as CollectionSlug,
     locale: 'all',
     where: { or: localeCodes.map(code => ({ [`${slugField}.${code}`]: { equals: '' } })) },
     select: { [slugField]: true },
     sort: 'id',
     limit: 0,
-    depth: 0
-  })
+    pagination: false,
+    depth: 0,
+    draft,
+    // the local api skips read access by default, and that access is what hides draft-only docs
+    overrideAccess: draft
+  } as never)
+  await cacheIds(result, collectionSlug as CollectionSlug, { list: SLUG_LIST, draft })
 
-  const candidates = (docs as unknown as Record<string, unknown>[]).map(doc => ({
+  const candidates = (result.docs as unknown as Record<string, unknown>[]).map(doc => ({
     id: doc.id as DocId,
     slugs: (doc[slugField] ?? {}) as Record<string, string | null | undefined>
   }))
@@ -202,7 +212,7 @@ export async function queryHomeDocs(args: { collectionSlug: string; slugField?: 
 
   if (candidates.length > 1)
     console.warn(
-      `[payload-www] ${args.collectionSlug}: documents ${candidates.map(({ id }) => id).join(', ')} all store an empty ` +
+      `[payload-www] ${collectionSlug}: documents ${candidates.map(({ id }) => id).join(', ')} all store an empty ` +
       `slug, so each is the home page of the locales it stores it in. In the other locales the home page is ` +
       `${primary.id}. Give all but one of them a slug if that's not intended.`
     )
@@ -213,7 +223,7 @@ export async function queryHomeDocs(args: { collectionSlug: string; slugField?: 
     if (home) ids[code] = home.id
   }
 
-  return { ids, candidates: candidates.map(({ id }) => id) }
+  return { localized: true, ids, candidates: candidates.map(({ id }) => id) }
 }
 
 export async function queryGlobal<G extends string>(args: QueryGlobalArgs<G>): Promise<DataFromGlobalSlug<G> | null> {
@@ -284,7 +294,7 @@ export async function queryAllLocaleSlugs(args: {
   'use cache'
   cacheLife('weeks')
   const { findDocByID } = await requireCacheHelpers()
-  const slugField = args.slugField ?? 'slug'
+  const slugField = args.slugField ?? SLUG_FIELD
   const doc = await findDocByID(
     args.collectionSlug as CollectionSlug,
     args.id,

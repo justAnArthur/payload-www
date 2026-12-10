@@ -13,30 +13,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `sk` URL, so the sitemap listed `/` once per such page, their hreflang alternates and
   `x-default` pointed at the home page, and `llms.txt` linked them there. Only the home page, the
   document storing an empty slug, now lives at a locale root:
-  - The new `queryHomeDocs` (one cached read per collection) names the document served at each
-    locale root: the one storing `''` in that locale, else the one storing `''` in payload's
-    default locale, else the lowest id. Several documents storing `''` are logged as a warning.
+  - The new `queryHomeDocs` (one cached read per collection, drafts included in draft mode) names
+    the document served at each locale root: the one storing `''` in that locale, else the one
+    storing `''` in payload's default locale, else the lowest id. Several documents storing `''`
+    are logged as a warning. It is tagged with a new `slugs` list scope, declared on every
+    collection with a `slug` field, that busts only when a document joins or leaves the collection
+    or a slug changes. Page metadata reads it only for a page missing a slug in some served
+    locale, so an edit to one page doesn't refresh every other page.
   - `buildLocalizedPaths` gives a document a path only in the locales it has a slug in, plus the
     locale roots that serve it.
   - `buildAlternates` returns no `canonical` for a locale the document isn't in, instead of the
     locale root or the collection listing.
   - `listDocs` (sitemap, `llms.txt`) leaves out documents without a slug in the listed locale, the
     default locale included, and `generateMetadata` returns no metadata for one.
-  - `generateSitemap` still lists each document once, at its default-locale URL, from one listing
-    read; a document missing from the default locale is now listed at its URL in the first served
-    locale it has (`/en/careers`) instead of at `/`, and its alternates name only the locales it is in.
+  - `generateSitemap` lists a document missing from the default locale at its own URL
+    (`/en/careers`) instead of at `/`, and its alternates name only the locales it is in.
   - `queryDocBySlug` for the empty slug in a locale the home page stores no slug for serves the
     home page `queryHomeDocs` picks. It used to take any document with a `null` slug there, which
     could be a page missing from that locale.
+
+### Changed
+
+- `generateSitemap` lists one entry per page per locale it has a page in (`/`, `/en`, `/o-nas`,
+  `/en/about`), each with the same alternates (every locale of the page and `x-default`), as Google
+  asks for localized sitemaps. It listed only default-locale URLs, so `/en` and other localized
+  URLs appeared only as alternates. It still makes one listing read, in the default locale. The
+  entries' `alternates` carry `languages` only; the unused `canonical` is gone.
 
 ### Upgrading
 
 - **The home page must store an empty slug.** A document is the home page only if its slug is
   `''` in at least one locale; a `null` slug no longer makes it one. If no document stores `''`
   (data imported with `null`), nothing is served at `/` and the sitemap logs
-  `no document stores an empty slug`. Check each site before upgrading:
+  `no document stores an empty slug`. Check each site before upgrading (Postgres):
   `select _parent_id, _locale from pages_locales where slug = '';` must return the home page.
   If it returns nothing, set the home page's slug to empty in the admin.
+- **The sitemap grows** to one entry per page per served locale. Nothing to change in the host.
 
 ## [3.2.0] - 2026-12-10
 
