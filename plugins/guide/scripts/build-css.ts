@@ -76,8 +76,9 @@ const toScope = (css: string) =>
     .replace(/:root/g, scope)
 
 /**
- * modo-ui 4 puts its tokens in `@layer theme` so a host's page theme wins over them. Here they are the guide's own,
- * renamed `--pg-` and scoped to its root, so they stay unlayered: the guide's cascade is the same as on modo-ui 3.
+ * modo-ui 4 wraps its tokens in a global `@layer theme`. The guide renames every token to `--pg-*` scoped to
+ * `.pg-guide`, so that layer guards nothing here; it would only add a cascade layer named `theme` that merges
+ * with the host's own layers, and nothing of the guide's may reach the admin. So the tokens stay unlayered.
  */
 const unlayer = (css: string) => {
   let out = ''
@@ -150,9 +151,8 @@ const prefix = (css: string) =>
 const base = `
 ${scope} {
   --pg-radius: 10px;
-  /* modo-ui 4 derives its corners from this knob, 0.625rem by default; the admin's root is 13px, so the guide
-     sets it in px like the rest of its sizes: Kbd's corner stays 5px, as modo-ui 3 drew it */
-  --pg-modo-radius: 10px;
+  /* modo-ui 3 declared Kbd's corner as 5px; modo-ui 4 derives it from a rem knob (4.06px on the admin's 13px root) */
+  --pg-radius-box: 5px;
   --pg-overlay: 0 0 0;
   color-scheme: light;
   color: var(--pg-text);
