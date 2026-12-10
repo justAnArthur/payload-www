@@ -148,12 +148,15 @@ site or for a reader without the media chapter.
 | `background` | `--pg-background` |
 | `text` | `--pg-text` |
 | `mutedText` | `--pg-muted-text` |
-| `surface` | `--pg-surface`, `--pg-surface-muted` |
+| `surface` | `--pg-surface`, and `--pg-surface-muted` when `surfaceMuted` is not given |
+| `surfaceMuted` | `--pg-surface-muted`: table heads, code chips |
 | `border` | `--pg-border` |
 | `radius` | `--pg-radius` |
 | `font` | `--pg-font` |
 
-Values are any CSS value, so `var(--your-token)` and `light-dark(…)` work. Dark mode follows the
+Without `surfaceMuted`, the muted surface follows `surface` when that is given, and keeps the
+bundled colour when neither is. Values are any CSS value, so `var(--your-token)` and
+`light-dark(…)` work. Dark mode follows the
 admin theme. Every other `--pg-*` property in the bundled CSS is internal and may change.
 
 ### Replacing primitives
@@ -210,8 +213,32 @@ guide with its own design system. The contract:
   registrations, which CSS makes global, are all `--pg-un-*`.
 - **Tokens.** Read and set the public tokens above. Map them to your own tokens through
   `theme`, e.g. `theme: { accent: 'var(--primary)', surface: 'var(--card)' }`.
-- **Primitives.** Implement the prop types from `./types`. `Toc` needs client-side scroll-spy;
-  the default `Toc` is a client component. Chapter anchors are the `id` on each `Chapter`.
+- **Primitives.** Implement the prop types from `./types`. Chapter anchors are the `id` on each
+  `Chapter`. A `Toc` needs client-side scroll-spy: reuse the default `Toc`'s hook from
+  `./client` in your own client component:
+
+  ```tsx
+  'use client'
+  import { useActiveId } from '@justanarthur/payload-plugin-guide/client'
+  import type { GuideTocProps } from '@justanarthur/payload-plugin-guide/types'
+
+  export const Toc = ({ title, items }: GuideTocProps) => {
+    const [activeId, setActiveId] = useActiveId(items.map(({ id }) => id))
+    return (
+      <nav aria-label={title}>
+        {items.map(({ id, title }) => (
+          <a aria-current={id === activeId ? 'location' : undefined} href={`#${id}`} key={id} onClick={() => setActiveId(id)}>
+            {title}
+          </a>
+        ))}
+      </nav>
+    )
+  }
+  ```
+
+  `useActiveId(ids)` returns `[activeId, setActiveId]`. The active id is the last section whose
+  top has passed the upper third of the viewport, or the last one at the bottom of the page.
+  Before the first scroll it is the first id. `setActiveId` marks an entry at once, e.g. on click.
 - **Chapter text.** Built-in chapters write plain HTML (`p`, `ul`, `ol`, `strong`, `code`, `a`)
   inside the `Chapter` body, plus three classes: `.guide-prose` (set by the default `Chapter`
   on its body), `.guide-table` (a wrapper around a `table`) and `.guide-muted`.
@@ -231,7 +258,7 @@ guide with its own design system. The contract:
 | `.` | `guidePlugin`, `readSiteInfo`, all types |
 | `./types` | all types |
 | `./rsc` | `GuideView` (registered by the plugin) |
-| `./client` | `Toc`, `GuideNavLink` (registered by the plugin) |
+| `./client` | `Toc`, `GuideNavLink` (registered by the plugin), `useActiveId` (scroll-spy hook for a preset `Toc`) |
 | `./ui` | the default primitives: `Layout`, `Toc`, `Chapter`, `Heading`, `Callout`, `Steps`, `Figure`, `FigureSlot`, `Kbd` |
 
 ## Screenshots

@@ -1,45 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-
 import type { GuideTocProps } from '../types'
-
-/** Which chapter is being read: the last one whose top has passed the upper third of the viewport. */
-const useActiveId = (ids: string[]) => {
-  const [active, setActive] = useState(ids[0])
-
-  useEffect(() => {
-    const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null)
-    if (sections.length === 0) return
-
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const line = window.innerHeight / 3
-      // at the bottom of the page the last chapter may never reach the line
-      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
-      let current = sections[0].id
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top <= line) current = section.id
-      }
-      setActive(atBottom ? sections[sections.length - 1].id : current)
-    }
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update)
-    }
-
-    update()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => {
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      if (frame) cancelAnimationFrame(frame)
-    }
-  }, [ids.join('|')])
-
-  return [active, setActive] as const
-}
+import { useActiveId } from './useActiveId'
 
 export const Toc = ({ title, items }: GuideTocProps) => {
   const [active, setActive] = useActiveId(items.map(({ id }) => id))

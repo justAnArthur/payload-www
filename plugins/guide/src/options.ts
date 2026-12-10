@@ -19,7 +19,7 @@ const fail = (message: string): never => {
   throw new Error(`${PACKAGE_NAME}: ${message}`)
 }
 
-const THEME_KEYS: readonly (keyof GuideTheme)[] = ['accent', 'background', 'text', 'mutedText', 'surface', 'border', 'radius', 'font']
+const THEME_KEYS: readonly (keyof GuideTheme)[] = ['accent', 'background', 'text', 'mutedText', 'surface', 'surfaceMuted', 'border', 'radius', 'font']
 
 /** Every component path a chapter's content names, in all its languages. */
 export const contentPaths = (content: Localized<GuideChapterContent>): string[] => {
@@ -93,8 +93,9 @@ export const THEME_TOKENS = {
   background: ['--pg-background'],
   text: ['--pg-text'],
   mutedText: ['--pg-muted-text'],
-  // panels and their quieter variant (table heads, code chips) follow one colour
-  surface: ['--pg-surface', '--pg-surface-muted'],
+  // without `surfaceMuted`, `surface` sets the quieter variant too (see themeStyle)
+  surface: ['--pg-surface'],
+  surfaceMuted: ['--pg-surface-muted'],
   border: ['--pg-border'],
   radius: ['--pg-radius'],
   font: ['--pg-font']
@@ -107,5 +108,7 @@ export const themeStyle = (theme: GuideTheme = {}): Record<string, string> => {
     const value = theme[key]
     if (value) for (const token of THEME_TOKENS[key]) style[token] = value
   }
+  // the quieter panels (table heads, code chips) follow `surface` unless they get their own colour
+  if (theme.surface && !theme.surfaceMuted) style['--pg-surface-muted'] = theme.surface
   return style
 }
