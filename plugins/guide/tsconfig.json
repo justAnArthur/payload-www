@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": ["bun"],
+    "paths": {
+      "@justanarthur/payload-plugin-guide/client": ["./src/exports/client.ts"]
+    }
+  },
+  "include": ["src/**/*", "tests/**/*", "scripts/**/*", "bunup.config.ts", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist"]
+}

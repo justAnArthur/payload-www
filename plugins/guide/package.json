@@ -1,0 +1,90 @@
+{
+  "name": "@justanarthur/payload-plugin-guide",
+  "description": "Payload CMS plugin that adds an editor how-to page to the admin: shared chapters, a chapter generated from the host's config, and per-site chapters, themeable and with swappable primitives.",
+  "version": "0.1.0",
+  "type": "module",
+  "private": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./types": {
+      "import": {
+        "types": "./dist/types.d.ts",
+        "default": "./dist/types.js"
+      }
+    },
+    "./rsc": {
+      "import": {
+        "types": "./dist/rsc.d.ts",
+        "default": "./dist/rsc.js"
+      }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "bun run build:css && NODE_ENV=production bunup",
+    "build:css": "bun scripts/build-css.ts",
+    "build:assets": "bun scripts/build-assets.ts",
+    "screenshots": "bun scripts/screenshots.ts && bun run build:assets",
+    "clean": "rm -rf dist .tsbuildinfo",
+    "prepublishOnly": "bun run clean && bun run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@justanarthur/modo-ui": "^3.1.0"
+  },
+  "devDependencies": {
+    "@payloadcms/next": "3.88.0",
+    "@payloadcms/translations": "3.88.0",
+    "@payloadcms/ui": "3.88.0",
+    "@types/bun": "1.3.14",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@unocss/preset-wind4": "66.14.0",
+    "bunup": "^0.16.32",
+    "next": "16.3.4",
+    "payload": "3.88.0",
+    "playwright-core": "1.60.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "sharp": "0.35.4",
+    "typescript": "^7.0.2",
+    "unocss": "66.14.0",
+    "vitest": "4.0.18"
+  },
+  "peerDependencies": {
+    "@payloadcms/next": "^3.85.0",
+    "@payloadcms/translations": "^3.85.0",
+    "@payloadcms/ui": "^3.85.0",
+    "next": "^16.2.6",
+    "payload": "^3.85.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "properties": {
+    "gitCommitScopeRelatedNames": "guide,plugin-guide",
+    "priority": 0
+  }
+}
