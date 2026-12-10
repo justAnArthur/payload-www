@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `useActiveId(ids)`, the table of contents' scroll-spy hook, is exported from
+  `@justanarthur/payload-plugin-guide/client`, so a preset `Toc` can reuse it. The default `Toc`
+  uses it too.
+- `theme.surfaceMuted` sets `--pg-surface-muted` (table heads, code chips) on its own. Without
+  it, `surface` still sets both tokens, as before.
+
+## [0.2.0] - 2026-12-10
+
+### Added
+
 - `guidePlugin(options)` adds an editor how-to page at `/admin/guide` and a link to it in the
   admin nav. The link navigates inside the admin without reloading it.
 - Only admin users can open the page: users of the `admin.user` collection who pass its

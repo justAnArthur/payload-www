@@ -104,6 +104,13 @@ describe('resolveOptions', () => {
     })
   })
 
+  it('gives the muted surface its own colour, else follows surface', () => {
+    expect(themeStyle({ surface: '#fff', surfaceMuted: '#f4f4f5' })).toEqual({ '--pg-surface': '#fff', '--pg-surface-muted': '#f4f4f5' })
+    expect(themeStyle({ surfaceMuted: '#f4f4f5' })).toEqual({ '--pg-surface-muted': '#f4f4f5' })
+    expect(themeStyle({})).toEqual({})
+    expect(() => resolveOptions({ theme: { surfaceMuted: 'red;' } })).toThrow(/theme.surfaceMuted/)
+  })
+
   it('checks the stylesheet option', () => {
     expect(resolveOptions().stylesheet).toBe('all')
     expect(resolveOptions({ stylesheet: 'base' }).stylesheet).toBe('base')

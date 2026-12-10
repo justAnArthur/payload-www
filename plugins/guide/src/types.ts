@@ -193,8 +193,8 @@ export type GuideChapter = {
 
 /**
  * Public tokens, set as CSS custom properties on the guide's root (`.pg-guide`). Each key sets the
- * token named after it: `accent` → `--pg-accent`, `mutedText` → `--pg-muted-text`, and `surface`
- * sets `--pg-surface` and `--pg-surface-muted`. A value may be any CSS value, `var(--your-token)`
+ * token named after it: `accent` → `--pg-accent`, `mutedText` → `--pg-muted-text`. `surface` also sets
+ * `--pg-surface-muted` when `surfaceMuted` is not given. A value may be any CSS value, `var(--your-token)`
  * and `light-dark(…)` included.
  */
 export type GuideTheme = {
@@ -206,8 +206,10 @@ export type GuideTheme = {
   text?: string
   /** `--pg-muted-text`: secondary text, such as captions and the table of contents. */
   mutedText?: string
-  /** `--pg-surface` and `--pg-surface-muted`: panels, callouts, figures, table heads, code chips. */
+  /** `--pg-surface`: panels, callouts, figures. Without `surfaceMuted`, also `--pg-surface-muted`. */
   surface?: string
+  /** `--pg-surface-muted`: the quieter panels, such as table heads and code chips. Default: `surface` if given, else the bundled colour. */
+  surfaceMuted?: string
   /** `--pg-border`. */
   border?: string
   /** `--pg-radius`: corners of panels and figures, e.g. `12px`. */

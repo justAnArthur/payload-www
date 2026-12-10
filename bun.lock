@@ -14,7 +14,7 @@
     },
     "demo": {
       "name": "demo",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "dependencies": {
         "@justanarthur/payload-imagehash-plugin": "workspace:*",
         "@justanarthur/payload-plugin-guide": "workspace:*",
@@ -104,7 +104,7 @@
     },
     "plugins/guide": {
       "name": "@justanarthur/payload-plugin-guide",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@justanarthur/modo-ui": "^3.1.0",
       },
@@ -117,6 +117,7 @@
         "@types/react-dom": "19.2.7",
         "@unocss/preset-wind4": "66.14.0",
         "bunup": "^0.16.32",
+        "happy-dom": "20.14.0",
         "next": "16.3.4",
         "payload": "3.88.0",
         "playwright-core": "1.60.0",
@@ -129,7 +130,9 @@
       },
       "peerDependencies": {
         "@payloadcms/next": "^3.85.0",
+        "@payloadcms/translations": "^3.85.0",
         "@payloadcms/ui": "^3.85.0",
+        "next": "^16.2.6",
         "payload": "^3.85.0",
         "react": "^19.2.6",
         "react-dom": "^19.2.6",
