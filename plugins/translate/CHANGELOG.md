@@ -12,8 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   translation in every mode and path (auto-translate, bulk, the editor dialog). Its value is never
   translated or copied from the source, rows built for a new locale leave it out, and the review
   view doesn't count it. Meant for per-locale identifiers such as a GA4 measurement ID, emails,
-  phones, URLs and coordinates. The older `custom: { translatorSkip: true }` (text fields only)
-  still works and now covers every field type.
+  phones, URLs and coordinates. Rows copied from the source leave out the skipped values that
+  belong to one locale, and blocks inside lexical rich text honour it too. A required skipped
+  field that a locale lacks makes that locale's save fail as invalid data. The older
+  `custom: { translatorSkip: true }` (text fields only) still works and now covers every field type.
+- `additionalTraverseRichText` receives the block's field config as `fields`.
 - `slugNamespaces` option: groups of collections that share one URL namespace, e.g.
   `[['pages', 'posts']]` when both live at `/<slug>`. A translated slug is checked for a clash
   against every collection in its group, not only its own. The default keeps the current
@@ -53,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A translation of a global saved every field the target locale lacked as the default locale's
+  value when localization fallback is on: Payload's global update reads the stored global with
+  fallback. The translator now writes collections and globals with `fallbackLocale: false`.
 - **`missing` mode filled empty fields in rows a target locale already had.** A localized array or
   blocks field whose rows lined up with the source (same count and block types) had its empty
   fields filled on every publish, so a locale with a layout of its own (a page with its own blocks

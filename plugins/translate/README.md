@@ -189,9 +189,22 @@ point (auto-translate on publish, the bulk actions, the editor's translate dialo
   coverage, and changing it in the source doesn't mark the document as changed.
 
 It works on any field type and on a tab. On a group, array, blocks, row, collapsible or tab it
-covers every field inside. When a locale has no rows of a localized array or blocks field yet,
-the rows built for it from the source leave the skipped fields out, so a skipped field there must
-not be `required`, or the save fails as invalid data.
+covers every field inside. Where the translator copies rows from the source (a locale with no rows
+of a localized array or blocks field yet, or a shared, non-localized array), the copies leave out
+the skipped values that belong to one locale. Values in a shared array row are every locale's, so
+they stay.
+
+In a block or inline block inside lexical rich text, a skipped field of the block is honoured too:
+its text is never queued, even when an `additionalTraverseRichText` hook asks for it, and after a
+re-translation the block keeps the target's own value (matched by block id), or none. The hook
+receives the block's field config as `fields`.
+
+**A skipped field that is `required` must be filled in by hand in every locale.** When a locale has
+no value for it, nothing fills it in, so that locale's translation save fails validation and is
+reported as invalid data (see [Per-locale failures](#how-it-works-under-the-hood)). That covers a
+top-level field, a field in rows built for a new locale, and a required custom URL of a
+`link({ skipUrlTranslation: true })`. The other locales are still saved. Fill the value in for
+that locale, then translate it again.
 
 `custom: { translatorSkip: true }`, an older undocumented spelling, still works.
 

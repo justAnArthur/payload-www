@@ -123,6 +123,72 @@ describe('a field marked custom.translator.skip', () => {
     expect((target.members as Record<string, unknown>[])[0]).toEqual({ id: 'a', name: 'T(Riaditeľ)' })
   })
 
+  it('keeps a skipped shared value in a shared array row cloned from the source', () => {
+    const fields = [{
+      name: 'links', type: 'array',
+      fields: [
+        { name: 'label', type: 'text', localized: true },
+        { name: 'url', type: 'text', ...skip },
+        { name: 'meta', type: 'group', ...skip, fields: [{ name: 'code', type: 'text' }, { name: 'note', type: 'text', localized: true }] }
+      ]
+    }] as unknown as Field[]
+    const target: Record<string, unknown> = {}
+
+    run(fields, { links: [{ id: 'a', label: 'Kontakt', url: 'https://example.com', meta: { code: 'X1', note: 'SK' } }] }, target)
+
+    // the row, its url and its code are every locale's: dropping them would empty them in every locale
+    expect((target.links as Record<string, unknown>[])[0]).toEqual({ id: 'a', label: 'T(Kontakt)', url: 'https://example.com', meta: { code: 'X1' } })
+  })
+
+  describe('in a block inside lexical rich text', () => {
+    const blockFields = [
+      { name: 'heading', type: 'text' },
+      { name: 'phone', type: 'text', ...skip },
+      { name: 'map', type: 'group', ...skip, fields: [{ name: 'url', type: 'text' }] }
+    ] as unknown as Field[]
+    // the shape payload's sanitized lexical config gives a rich text field with the blocks feature
+    const editor = { editorConfig: { features: { getSubFields: new Map([['block', ({ node }: { node: any }) => node.fields.blockType === 'office' ? blockFields : null]]) } } }
+    const fields = [{ name: 'content', type: 'richText', localized: true, editor }] as unknown as Field[]
+    const office = (fields: Record<string, unknown>) => ({ root: { type: 'root', children: [
+      { type: 'paragraph', children: [{ type: 'text', text: 'Úvod' }] },
+      { type: 'block', fields: { id: 'b1', blockType: 'office', ...fields } }
+    ] } })
+    const source = { content: office({ heading: 'Pobočka', phone: '+421 1', map: { url: 'https://maps/sk' } }) }
+    // a host hook that queues every string of a block
+    const hook = ({ onText, siblingData }: { onText: (data: Record<string, unknown>, attribute?: string) => void; siblingData?: Record<string, unknown> }) => {
+      const data = siblingData?.fields as Record<string, unknown> | undefined
+      if (siblingData?.type !== 'block' || !data) return
+      for (const key of ['heading', 'phone']) onText(data, key)
+      if (data.map) onText(data.map as Record<string, unknown>, 'url')
+    }
+    const translate = (target: Record<string, unknown>, mode: { emptyOnly?: boolean; retranslateIdentical?: boolean } = {}) => {
+      const values: ValueToTranslate[] = []
+      traverseFields({ dataFrom: structuredClone(source), fields, translatedData: target, valuesToTranslate: values, syncedValues: { count: 0 }, ...mode, _options: { additionalTraverseRichText: hook } })
+      values.forEach((each) => each.onTranslate(`T(${each.value})`))
+      return { values, block: (target.content as any).root.children[1].fields }
+    }
+
+    it('is neither translated nor copied into an empty target', () => {
+      const { values, block } = translate({})
+      expect(values.map((each) => each.value)).toEqual(['Úvod', 'Pobočka'])
+      expect(block).toEqual({ id: 'b1', blockType: 'office', heading: 'T(Pobočka)' })
+    })
+
+    it('keeps the value of the target block with the same id when the text is re-translated', () => {
+      const { block } = translate({ content: office({ heading: 'Old', phone: '+420 2', map: { url: 'https://maps/cz' } }) })
+      expect(block).toEqual({ id: 'b1', blockType: 'office', heading: 'T(Pobočka)', phone: '+420 2', map: { url: 'https://maps/cz' } })
+    })
+
+    it('hands the block fields to the host hook', () => {
+      const seen: unknown[] = []
+      traverseFields({
+        dataFrom: structuredClone(source), fields, translatedData: {}, valuesToTranslate: [], syncedValues: { count: 0 },
+        _options: { additionalTraverseRichText: ({ siblingData, fields }) => { if (siblingData?.type === 'block') seen.push(fields) } }
+      })
+      expect(seen).toEqual([blockFields])
+    })
+  })
+
   it('is not part of the review, so an empty target does not lower the coverage', () => {
     const config = { slug: 'site', fields: [...identifiers, { name: 'title', type: 'text', localized: true }] } as any
 

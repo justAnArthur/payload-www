@@ -1,4 +1,4 @@
-import type { CollectionSlug, GlobalSlug } from 'payload'
+import type { CollectionSlug, Field, GlobalSlug } from 'payload'
 
 import type { TranslateResolver } from './resolvers/types'
 import type { TranslateMode } from './utils/translateMode'
@@ -51,9 +51,12 @@ export type TranslatorConfig = {
   _options?: {
     
     additionalTraverseRichText?: (args: {
+      /** queues `siblingData[attribute]`; a field skipped with `custom.translator.skip` is ignored */
       onText: (siblingData: Record<string, unknown>, attribute?: string) => void
       root: Record<string, unknown>
       siblingData?: Record<string, unknown>
+      /** the fields of a block or inline block node (`siblingData.fields`), as the lexical editor declares them */
+      fields?: Field[]
     }) => void
   }
 }

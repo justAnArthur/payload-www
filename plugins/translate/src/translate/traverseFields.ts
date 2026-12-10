@@ -1,8 +1,8 @@
 import ObjectID from 'bson-objectid'
-import type { Field, Tab } from 'payload'
+import type { Field } from 'payload'
 import { tabHasName } from 'payload/shared'
 
-import { isSkipped } from './isSkipped'
+import { dropSkipped, isSkipped, valueAt, visitSkipped } from './skipped'
 
 import { hasText } from '../utils/hasText'
 import { isEmpty } from '../utils/isEmpty'
@@ -56,11 +56,6 @@ type TraverseArgs = {
    * was never saved. `sibling` follows the walk. without it, `translatedData` decides
    */
   stored?: StoredTarget
-  /**
-   * the target rows were cloned from the source here: a skipped field in them holds the source
-   * value, which must not reach the target, so it is removed
-   */
-  clearSkipped?: boolean
 
   _options?: {
     additionalTraverseRichText?: Parameters<typeof traverseRichText>[0]['additionalTraverseRichText']
@@ -89,18 +84,86 @@ const sameShape = (from: Row[], existing: Row[], isBlocks: boolean) =>
   existing.length === from.length &&
   (!isBlocks || existing.every((row, index) => row.blockType === from[index].blockType))
 
-/** removes, from data cloned off the source, what a skipped layout field (row, collapsible, unnamed group) lays out */
-const clearFields = (fields: Field[], data: Record<string, unknown>) => {
-  for (const field of fields) {
-    if ('name' in field && field.name) delete data[field.name]
-    else if ('fields' in field) clearFields(field.fields, data)
-    else if (field.type === 'tabs') field.tabs.forEach((tab) => clearTab(tab, data))
+type SubFields = (args: { node: Record<string, unknown> }) => Field[] | null | undefined
+
+/**
+ * the fields of a node in a lexical rich text (a block, an inline block), as the editor declares
+ * them: payload's sanitized lexical config maps a node type to its sub-field schema. slate and
+ * editors without it have none
+ */
+const subFieldsOf = (field: unknown) => {
+  const editor = (field as { editor?: { editorConfig?: { features?: { getSubFields?: unknown } } } }).editor
+  const map = editor?.editorConfig?.features?.getSubFields
+  if (!(map instanceof Map)) return undefined
+
+  return (node: Record<string, unknown>): Field[] | undefined => {
+    const getSubFields = typeof node.type === 'string' ? map.get(node.type) as SubFields | undefined : undefined
+    return getSubFields?.({ node }) ?? undefined
   }
 }
 
-const clearTab = (tab: Tab, data: Record<string, unknown>) => {
-  if (tabHasName(tab)) delete data[tab.name]
-  else clearFields(tab.fields, data)
+/** every node of a rich text tree */
+const eachNode = (value: unknown, visit: (node: Record<string, unknown>) => void) => {
+  if (Array.isArray(value)) return value.forEach((each) => eachNode(each, visit))
+  if (!value || typeof value !== 'object') return
+
+  const node = value as Record<string, unknown>
+  visit(node)
+  if ('root' in node) eachNode(node.root, visit)
+  if (Array.isArray(node.children)) eachNode(node.children, visit)
+}
+
+/**
+ * the skipped fields of the blocks in a rich text copied from the source. `guards` keeps their
+ * text out of translation, `restore` puts back the target's own value: from its node with the same
+ * block id, or nothing when it has none
+ */
+const skippedRichTextFields = (field: unknown, translated: unknown, target: unknown) => {
+  const fieldsOfNode = subFieldsOf(field)
+  const guards = new WeakMap<object, Set<string>>()
+  // objects inside a skipped group, array or blocks value
+  const inside = new WeakSet<object>()
+  const isGuarded = (data: object, attribute: string) => inside.has(data) || Boolean(guards.get(data)?.has(attribute))
+  const restores: (() => void)[] = []
+  if (!fieldsOfNode) return { isGuarded, restore: () => {}, fieldsOf: undefined }
+
+  const markInside = (value: unknown) => {
+    if (!value || typeof value !== 'object') return
+    inside.add(value)
+    Object.values(value).forEach(markInside)
+  }
+
+  const targetBlocks = new Map<string, Record<string, unknown>>()
+  eachNode(target, (node) => {
+    const id = (node.fields as { id?: unknown } | undefined)?.id
+    if (typeof id === 'string' && node.fields && typeof node.fields === 'object') targetBlocks.set(`${node.type}:${id}`, node.fields as Record<string, unknown>)
+  })
+
+  eachNode(translated, (node) => {
+    const data = node.fields
+    if (!data || typeof data !== 'object') return
+    const fields = fieldsOfNode(node)
+    if (!fields?.length) return
+
+    const id = (data as { id?: unknown }).id
+    const own = typeof id === 'string' ? targetBlocks.get(`${node.type}:${id}`) : undefined
+
+    // a rich text belongs to one locale, so everything in it is localized
+    visitSkipped(fields, data, true, (holder, name, _localized, path) => {
+      const names = guards.get(holder) ?? new Set<string>()
+      names.add(name)
+      guards.set(holder, names)
+      markInside(holder[name])
+
+      restores.push(() => {
+        const kept = valueAt(own, [...path, name])
+        if (kept === undefined) delete holder[name]
+        else holder[name] = structuredClone(kept)
+      })
+    })
+  })
+
+  return { isGuarded, restore: () => restores.forEach((each) => each()), fieldsOf: fieldsOfNode }
 }
 
 export const traverseFields = (args: TraverseArgs) => {
@@ -118,7 +181,6 @@ export const traverseFields = (args: TraverseArgs) => {
     syncedValues,
     onField,
     stored,
-    clearSkipped,
     _options
   } = args
   const { additionalTraverseRichText } = _options ?? {}
@@ -163,20 +225,12 @@ export const traverseFields = (args: TraverseArgs) => {
   for (const field of fields) {
     // a skipped field is the target locale's own value (an id, an email, a url): no mode
     // translates or copies it, and the review view never sees it
-    if (isSkipped(field)) {
-      if (clearSkipped && 'name' in field && field.name) delete siblingDataTranslated[field.name]
-      else if (clearSkipped && 'fields' in field) clearFields(field.fields, siblingDataTranslated)
-      else if (clearSkipped && field.type === 'tabs') field.tabs.forEach((tab) => clearTab(tab, siblingDataTranslated))
-      continue
-    }
+    if (isSkipped(field)) continue
 
     switch (field.type) {
       case 'tabs':
         for (const tab of field.tabs) {
-          if (isSkipped(tab)) {
-            if (clearSkipped) clearTab(tab, siblingDataTranslated)
-            continue
-          }
+          if (isSkipped(tab)) continue
 
           const hasName = tabHasName(tab)
 
@@ -274,7 +328,10 @@ export const traverseFields = (args: TraverseArgs) => {
         // a non-localized array shares its rows with every locale; only localized leaves inside differ
         if (!localized) {
           const rows = current.length ? current : structuredClone(rowsFrom)
-          walk(rows, storedRows, current.length ? {} : { clearSkipped: true })
+          // rows copied from the source: a skipped localized value in them is the source's. the
+          // shared values are every locale's, so they stay
+          if (!current.length) dropSkipped([field], { [field.name]: rows }, false)
+          walk(rows, storedRows)
           siblingDataTranslated[field.name] = rows
           break
         }
@@ -283,8 +340,10 @@ export const traverseFields = (args: TraverseArgs) => {
         // the source copy, so it is translated whatever the mode
         if (storedRows.length === 0) {
           const rows = buildLocalizedRows(rowsFrom, isBlocks)
+          // a skipped value in rows copied from the source is the source's: the new rows go without it
+          dropSkipped([field], { [field.name]: rows }, true)
           syncedValues.count++
-          walk(rows, undefined, { emptyOnly: false, retranslateIdentical: false, clearSkipped: true })
+          walk(rows, undefined, { emptyOnly: false, retranslateIdentical: false })
           siblingDataTranslated[field.name] = rows
           break
         }
@@ -493,7 +552,12 @@ export const traverseFields = (args: TraverseArgs) => {
 
         let richTextNodeIndex = 0
 
+        // skipped fields of blocks in the rich text came with the copy of the source: none is
+        // translated, and each goes back to the target's own value after the walk
+        const skippedInBlocks = skippedRichTextFields(field, richTextTranslated, current)
+
         const onText = (siblingData: Record<string, unknown>, attribute = 'text') => {
+          if (skippedInBlocks.isGuarded(siblingData, attribute)) return
           valuesToTranslate.push({
             onTranslate: (translated: string) => {
               siblingData[attribute] = translated
@@ -510,8 +574,9 @@ export const traverseFields = (args: TraverseArgs) => {
         const queuedBefore = valuesToTranslate.length
         for (const root of roots) {
           if (root && typeof root === 'object')
-            traverseRichText({ onText, root: root as Record<string, unknown>, additionalTraverseRichText })
+            traverseRichText({ onText, root: root as Record<string, unknown>, additionalTraverseRichText, fieldsOf: skippedInBlocks.fieldsOf })
         }
+        skippedInBlocks.restore()
 
         // nothing to translate (only images or blocks without text): a copy of content, which like
         // any non-text value only fills an empty target, and must still be persisted
