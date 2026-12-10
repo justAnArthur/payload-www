@@ -18,6 +18,16 @@ export type LinkOptions = {
 
   localized?: boolean
 
+  /**
+   * keep the custom URL out of auto-translation (`custom.translator.skip`): a locale that has
+   * none stays empty instead of getting the source locale's URL. For URLs that differ per locale,
+   * e.g. a path on another domain. Off by default: the URL is required for a custom link, so a
+   * skipped one makes the first translation of a new locale fail until an editor fills it in, and
+   * an external URL is usually the same in every locale. Internal links (`reference`) resolve per
+   * locale and need no skip
+   */
+  skipUrlTranslation?: boolean
+
   overrides?: Partial<GroupField>
 
   linkOverrides?: Partial<GroupField>
@@ -31,6 +41,7 @@ export const link = (options: LinkOptions = {}): Field => {
     disableLabel = false,
     relationTo = [PAGES_SLUG, POSTS_SLUG],
     localized = true,
+    skipUrlTranslation = false,
     overrides = {},
     extraFields = []
   } = options
@@ -80,7 +91,8 @@ export const link = (options: LinkOptions = {}): Field => {
       admin: { condition: (_, siblingData) => siblingData?.type === 'custom' },
       label: 'Custom URL',
       required: true,
-      localized
+      localized,
+      ...(skipUrlTranslation ? { custom: { translator: { skip: true } } } : {})
     }
   ]
 
