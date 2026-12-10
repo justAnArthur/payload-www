@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The `meta` field (SEO tab, Content / Social / Preview sub-tabs, every label, description and
+  select option, the title and description length tips), the SEO tab the plugin adds, and the
+  `metadata` and `llms` globals now follow the admin language through `plugin-seo:*` keys. They
+  were hard-coded English. English text is unchanged; new keys come with `en` and `sk` texts.
+  A language without a key (or one the plugin doesn't ship) shows the English text, as before,
+  instead of the raw key.
+
+## [5.1.0] - 2026-12-10
+
+### Added
+
 - Slovak (`sk`) admin texts for every `plugin-seo` key. A test fails if `sk` (or `en`) lacks a
   key, if any language has a key `en` doesn't, or if a translation drops a `{{placeholder}}`.
 

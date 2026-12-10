@@ -10,10 +10,24 @@ import {
 import { openaiMessage } from './openai/message'
 import { resolveOpenaiApiKey } from './openai/resolveApiKey'
 import { translations } from './translations'
+import { seoText } from './translations/text'
 import type { GenerateSEO, SEOMeta, SEOPluginConfig } from './types'
 
 
 export type { AutoGenerateConfig, DeriveFrom, FieldsOverride, GenerateSEO, SEOMeta, SEOPluginConfig } from './types'
+
+// Payload's `t` has no fallback language: a key the admin language lacks shows up raw
+// (`plugin-seo:metaTitleLabel`). The field labels were English in every language before they
+// were translated, so English fills the keys a language (or one the plugin doesn't ship) lacks.
+const withEnglishFallback = (config: Config) => {
+  const languages = new Set([...Object.keys(translations), ...Object.keys(config.i18n?.supportedLanguages ?? {})])
+  return Object.fromEntries(
+    [...languages].map((language) => [
+      language,
+      deepMergeSimple({ 'plugin-seo': translations.en['plugin-seo'] }, translations[language as keyof typeof translations] ?? {})
+    ])
+  )
+}
 
 type GenerateRequest = {
   collectionSlug?: string
@@ -140,7 +154,7 @@ export const seoPlugin =
                   fields: [
                     ...(emailField ? [emailField] : []),
                     {
-                      tabs: [{ fields: seoFields, label: 'SEO' }],
+                      tabs: [{ fields: seoFields, label: seoText('metaGroupLabel') }],
                       type: 'tabs'
                     } as TabsField
                   ]
@@ -156,7 +170,7 @@ export const seoPlugin =
               if (existingTabsField && existingTabsField.type === 'tabs') {
                 const updatedTabsField: TabsField = {
                   ...existingTabsField,
-                  tabs: [...existingTabsField.tabs, { fields: seoFields, label: 'SEO' }]
+                  tabs: [...existingTabsField.tabs, { fields: seoFields, label: seoText('metaGroupLabel') }]
                 }
                 return withAutoGenerateHook({
                   ...collection,
@@ -182,9 +196,9 @@ export const seoPlugin =
                     tabs: [
                       {
                         fields: nonEmailFields,
-                        label: collection?.labels?.singular || 'Content'
+                        label: collection?.labels?.singular || seoText('tabContent')
                       },
-                      { fields: seoFields, label: 'SEO' }
+                      { fields: seoFields, label: seoText('metaGroupLabel') }
                     ],
                     type: 'tabs'
                   } as TabsField
@@ -275,7 +289,7 @@ export const seoPlugin =
               if (existingTabsField && existingTabsField.type === 'tabs') {
                 const updatedTabsField: TabsField = {
                   ...existingTabsField,
-                  tabs: [...existingTabsField.tabs, { fields: seoFields, label: 'SEO' }]
+                  tabs: [...existingTabsField.tabs, { fields: seoFields, label: seoText('metaGroupLabel') }]
                 }
                 return withAutoGenerateHook({
                   ...global,
@@ -294,9 +308,9 @@ export const seoPlugin =
                     tabs: [
                       {
                         fields: [...(global?.fields || [])],
-                        label: global?.label || 'Content'
+                        label: global?.label || seoText('tabContent')
                       },
-                      { fields: seoFields, label: 'SEO' }
+                      { fields: seoFields, label: seoText('metaGroupLabel') }
                     ],
                     type: 'tabs'
                   } as TabsField
@@ -314,8 +328,8 @@ export const seoPlugin =
         i18n: {
           ...config.i18n,
           translations: config.i18n?.translations
-            ? deepMergeSimple(translations, config.i18n.translations)
-            : translations
+            ? deepMergeSimple(withEnglishFallback(config), config.i18n.translations)
+            : withEnglishFallback(config)
         }
       }
     }

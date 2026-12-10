@@ -1,4 +1,5 @@
 import type { TextField } from 'payload'
+import { seoText } from '../translations/text'
 
 export type KeywordsFieldOptions = {
   readonly localized?: boolean
@@ -9,9 +10,9 @@ export const KeywordsField = (options: KeywordsFieldOptions = {}): TextField => 
   return {
     name: 'keywords',
     type: 'text',
-    label: 'Keywords',
+    label: seoText('metaKeywordsLabel'),
     admin: {
-      description: 'Comma-separated keywords (legacy meta tag, still useful for some crawlers).'
+      description: seoText('metaKeywordsDescription')
     },
     localized: options.localized
   } as unknown as TextField

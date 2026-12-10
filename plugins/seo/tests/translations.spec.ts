@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import type { Config } from 'payload'
+
+import { seoPlugin } from '../src'
 import { translations } from '../src/translations'
 
 type Language = keyof typeof translations
@@ -34,5 +37,16 @@ describe('admin translations', () => {
         expect(placeholders(value), `${language}.${key}`).toEqual(placeholders(en[key]))
       }
     }
+  })
+
+  it('fills keys a language lacks with English, so no admin sees a raw key', () => {
+    const config = seoPlugin()({ i18n: { supportedLanguages: { hu: {} } } } as unknown as Config)
+    const merged = config.i18n?.translations as Record<string, { 'plugin-seo': Record<string, string> }>
+    const en = translations.en['plugin-seo'] as Record<string, string>
+    for (const language of ['de', 'hu']) {
+      expect(Object.keys(merged[language]['plugin-seo']).sort(), language).toEqual(keys('en'))
+    }
+    expect(merged.de['plugin-seo'].metaTitleLabel).toBe(en.metaTitleLabel)
+    expect(merged.de['plugin-seo'].preview).toBe((translations.de['plugin-seo'] as Record<string, string>).preview)
   })
 })
