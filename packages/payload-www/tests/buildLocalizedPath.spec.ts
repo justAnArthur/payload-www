@@ -56,7 +56,7 @@ describe('buildLocalizedPath', () => {
 
 describe('buildLocalizedPaths', () => {
   it('drops locales the doc is not translated into', () => {
-    const paths = buildLocalizedPaths({ en: 'some-post', sk: '' }, 'posts', { routing })
+    const paths = buildLocalizedPaths({ en: 'some-post', sk: null }, 'posts', { routing })
 
     // without the guard sk collapsed onto the collection listing url
     expect(paths).toEqual({ en: '/posts/some-post' })
@@ -64,10 +64,30 @@ describe('buildLocalizedPaths', () => {
     expect(paths.cs).toBeUndefined()
   })
 
+  const allLocales = { routing, homeLocales: routing.locales }
+
   it('keeps every locale on the home page, where a blank slug is legitimate', () => {
-    const paths = buildLocalizedPaths({ en: '', sk: '', cs: '' }, undefined, { routing })
+    const paths = buildLocalizedPaths({ en: '', sk: '', cs: '' }, undefined, allLocales)
 
     expect(paths).toEqual({ en: '', sk: '/sk', cs: '/cs' })
+  })
+
+  it('keeps the home page at every locale root it serves, ones it stores no slug for included', () => {
+    expect(buildLocalizedPaths({ en: '', sk: null }, undefined, allLocales))
+      .toEqual({ en: '', sk: '/sk', cs: '/cs' })
+  })
+
+  it('gives a blank slug no path in a locale whose root serves another document', () => {
+    expect(buildLocalizedPaths({ en: '', sk: null }, undefined, { routing, homeLocales: ['en'] }))
+      .toEqual({ en: '' })
+  })
+
+  // an sk-default site with a page written only in English: no sk slug does not make it the home page
+  it('gives a page missing from the default locale no default-locale path', () => {
+    const skRouting = { locales: ['sk', 'en'], defaultLocale: 'sk', localePrefix: 'as-needed' } as unknown as RoutingConfig
+
+    expect(buildLocalizedPaths({ en: 'careers' }, undefined, { routing: skRouting })).toEqual({ en: '/en/careers' })
+    expect(buildLocalizedPaths({ sk: null, en: 'careers' }, undefined, { routing: skRouting })).toEqual({ en: '/en/careers' })
   })
 })
 
@@ -86,19 +106,20 @@ describe('buildAlternates', () => {
     })
   })
 
-  it('emits no alternate for an untranslated locale but still a canonical', () => {
+  it('emits no alternate and no canonical for a locale the doc is not in', () => {
     const { languages, canonical } = buildAlternates(
-      'sk', { en: 'some-post', sk: '' }, 'posts', { routing, siteUrl }
+      'sk', { en: 'some-post', sk: null }, 'posts', { routing, siteUrl }
     )
 
-    expect(canonical).toBe('https://www.camasys.com/sk/posts')
+    // it used to canonicalise onto the collection listing, /sk/posts
+    expect(canonical).toBeUndefined()
     expect(languages.sk).toBeUndefined()
     expect(languages.en).toBe('https://www.camasys.com/posts/some-post')
   })
 
   it('canonicalises the home page to the bare site url', () => {
     const { canonical, languages } = buildAlternates(
-      'en', { en: '', sk: '', cs: '' }, undefined, { routing, siteUrl }
+      'en', { en: '', sk: '', cs: '' }, undefined, { routing, siteUrl, homeLocales: routing.locales }
     )
 
     expect(canonical).toBe('https://www.camasys.com')
