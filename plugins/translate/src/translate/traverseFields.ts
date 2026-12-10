@@ -295,12 +295,22 @@ export const traverseFields = (args: TraverseArgs) => {
 
         onField?.({ path: fieldPath, type: isSlug ? 'slug' : 'text', source: value, target: current })
 
+        // an existing slug is a live url, and '' is the index: never re-translate either
+        const hasSlug = typeof current === 'string'
+
+        // the source is the index, so its translation is the target locale's index. without
+        // this the target keeps no slug and the required slug fails validation on every run
+        if (isSlug && value === '') {
+          if (!hasSlug) {
+            siblingDataTranslated[field.name] = ''
+            syncedValues.count++
+          }
+          break
+        }
+
         if (typeof value !== 'string' || !value.trim()) break
 
-        const hasCurrent = typeof current === 'string' && current.trim().length > 0
-
-        // an existing slug is a live url: never re-translate it
-        if (isSlug ? hasCurrent : keepsTarget(value, current, fieldPath)) break
+        if (isSlug ? hasSlug : keepsTarget(value, current, fieldPath)) break
 
         if (isOpaqueText(value)) {
           siblingDataTranslated[field.name] = value

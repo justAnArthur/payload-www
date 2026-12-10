@@ -90,6 +90,20 @@ describe('traverseFields', () => {
     expect(target.slug).toBe('o-nas_tim')
   })
 
+  it('gives the index page the empty slug in a locale without one, and keeps a stored empty slug', () => {
+    const fields = [{ name: 'slug', type: 'text', localized: true }] as Field[]
+
+    const target: Record<string, unknown> = { slug: null }
+    const { values, syncedValues } = run(fields, { slug: '' }, target)
+    expect(values).toHaveLength(0)
+    expect(target.slug).toBe('')
+    expect(syncedValues.count).toBe(1)
+
+    // '' is the index address in the target: a translated source slug must not move it
+    expect(run(fields, { slug: 'kontakt' }, { slug: '' }).values).toHaveLength(0)
+    expect(run(fields, { slug: '' }, { slug: '' }).syncedValues.count).toBe(0)
+  })
+
   it('copies urls and emails instead of sending them to the resolver', () => {
     const fields = [{ name: 'url', type: 'text', localized: true }] as Field[]
     const target: Record<string, unknown> = {}
