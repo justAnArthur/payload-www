@@ -74,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `linkHref` returned `/` (the home page) for an internal link whose target has no slug in the
+  rendered locale, i.e. a page or post that isn't on that locale's site. It now returns `undefined`,
+  like any link that points nowhere, so `HeaderPage` and `FooterPage` fall back as they do for an
+  unpopulated reference and a host can hide the link. A slug of `''` is still the index page.
+
 - `payload-www generate:async-importmap` loads the app's `.env` files before it imports the
   Payload config, with Payload's own `loadEnv` (from the directory it runs in, like the `payload`
   CLI). A config that validates its env at import time no longer fails unless the env is
