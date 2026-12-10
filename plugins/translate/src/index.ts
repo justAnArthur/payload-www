@@ -51,6 +51,8 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
 
     const autoTranslate = pluginConfig.autoTranslate ?? true
     const review = pluginConfig.review ?? true
+    // the afterChange hook queues the jobs, and the review view's bulk action and job progress read them
+    const registerJobs = autoTranslate || review
 
     const updatedConfig: Config = {
       ...config,
@@ -159,7 +161,7 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
           ...deepMerge(config.i18n?.translations ?? {}, translations)
         }
       },
-      ...(autoTranslate
+      ...(registerJobs
         ? {
             jobs: {
               ...(config.jobs ?? {}),

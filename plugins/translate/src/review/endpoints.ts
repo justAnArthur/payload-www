@@ -10,6 +10,13 @@ import { recordTranslationStatus } from './recordTranslationStatus'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { isTranslateMode, translateModeArgs } from '../utils/translateMode'
 
+/**
+ * the plugin registers the translate workflow whenever `review` is on, so this only fires when
+ * something later in the config removed it or the jobs collection
+ */
+const JOBS_NOT_REGISTERED_MESSAGE =
+  'The translate workflow or the payload-jobs collection is missing from the Payload config. The translator registers them when review or autoTranslate is on; check that no later plugin or config step replaces `jobs`.'
+
 type ReviewRequest = { entity?: string; locale?: string; mode?: string }
 
 /** validates the body against the plugin config and the configured locales */
@@ -82,7 +89,7 @@ const markReviewedHandler: PayloadHandler = async (req) => {
 const bulkHandler: PayloadHandler = async (req) => {
   if (!req.user) throw new APIError('Unauthorized', 401)
   if (!req.json) throw new APIError('Content-Type should be json')
-  if (!hasTranslateWorkflow(req)) throw new APIError('Bulk translation needs autoTranslate enabled, which registers the translate jobs', 400)
+  if (!hasTranslateWorkflow(req)) throw new APIError(JOBS_NOT_REGISTERED_MESSAGE, 500, null, true)
 
   const body: { tab?: string; locale?: string; mode?: string } = await req.json()
   const pluginConfig = req.payload.config.custom?.translator as TranslatorConfig | undefined
@@ -107,7 +114,7 @@ const bulkHandler: PayloadHandler = async (req) => {
 
 const runJobsHandler: PayloadHandler = async (req) => {
   if (!req.user) throw new APIError('Unauthorized', 401)
-  if (!hasTranslateWorkflow(req)) throw new APIError('Translate jobs are not registered', 400)
+  if (!hasTranslateWorkflow(req)) throw new APIError(JOBS_NOT_REGISTERED_MESSAGE, 500, null, true)
 
   return Response.json({ success: true, progress: await runQueuedTranslations(req) })
 }

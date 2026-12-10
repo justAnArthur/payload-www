@@ -84,10 +84,10 @@ export const myResolver: TranslateResolver = {
 | `collections` | `CollectionSlug[]`    | yes      | Collections to auto-translate.                                         |
 | `globals`     | `GlobalSlug[]`        | yes      | Globals to auto-translate.                                             |
 | `resolvers`   | `TranslateResolver[]` | yes      | Tried in order; first to succeed wins per chunk.                       |
-| `autoTranslate` | `boolean`           | no       | Default `true`. Set `false` to opt out of the auto-translate afterChange hook — useful when you drive translation manually via the `translateOperation` export. |
+| `autoTranslate` | `boolean`           | no       | Default `true`. Only controls the afterChange hook that translates a document when it is published in the default locale. Set `false` to stop translating on publish; the translate jobs stay registered while `review` is on, so bulk translation from the review view still works. |
 | `autoTranslateMode` | `'missing' \| 'untranslated' \| 'all'` | no | Default `'missing'`: a publish in the default locale fills empty fields in other locales and keeps existing translations and slugs. `'untranslated'` also replaces fields that still hold the source copy. `'all'` re-translates everything. |
 | `languageDetection` | `boolean`       | no       | Default `true`. The review view flags translated fields written in another locale's language, and `untranslated` mode re-translates them. |
-| `review`      | `boolean`             | no       | Default `true`. Adds the `/admin/translations` review view, its endpoints and the hidden `translation-status` collection (needs a migration on postgres). |
+| `review`      | `boolean`             | no       | Default `true`. Adds the `/admin/translations` review view, its endpoints and the hidden `translation-status` collection (needs a migration on postgres). Also registers the translate jobs, see [Running the translate jobs](#running-the-translate-jobs). |
 | `disabled`    | `boolean`             | no       | Skip the plugin entirely (no overrides, no jobs). Useful in tests.    |
 | `_options.additionalTraverseRichText` | function | no | Hook to extend rich-text traversal — see below.             |
 
@@ -114,8 +114,10 @@ It is called for every node without a `text` property, including `block` and `in
 
 ## How it works under the hood
 
-- On plugin init: registers a `translate` Payload **task** and a `translate` **workflow**, swapped
-  Publish/Save buttons per collection/global, and an admin-only endpoint at `/api/translator/translate`.
+- On plugin init: swaps the Publish/Save buttons per collection/global and adds an admin-only
+  endpoint at `/api/translator/translate`. When `autoTranslate` or `review` is on it also registers
+  the `translateEntityToLocale` **task** and the `translateEntityToLocales` **workflow**, and keeps
+  finished jobs (`deleteJobOnComplete: false`) so the review view can show them.
 - On `afterChange` (when `autoTranslate: true`): the plugin enqueues one workflow run per non-source
   locale. The job extracts translatable fields, asks each resolver in turn, writes the result back
   into the `_locales` row.
@@ -146,10 +148,47 @@ With `review` on, **Translations** appears in the admin nav (`/admin/translation
   for all locales or one, in `untranslated` mode (empty fields and fields still holding the source
   copy; existing translations and slugs stay). Locales a pending job already covers are skipped.
   The overview shows queued, running and failed jobs, and *Run a batch now* processes a few without
-  waiting for the job runner. Needs `autoTranslate` on, since that registers the jobs.
+  waiting for the job runner. Works with `autoTranslate` on or off: `review` registers the jobs
+  itself. Queued jobs only run when something runs them, see below.
 
 The view only lists collections and globals the signed-in user can read, and the endpoints behind
 the actions require a user.
+
+## Running the translate jobs
+
+The afterChange hook and the bulk action only **queue** jobs in the `payload-jobs` collection. The
+plugin does not run them and does not set `jobs.autoRun`. A host needs one of:
+
+- **A cron that calls the jobs endpoint**: `GET /api/payload-jobs/run?limit=50` on a schedule
+  (e.g. a Vercel cron). Payload checks `jobs.access.run`, which by default allows only a signed-in
+  user, so give the cron a secret and allow it there:
+
+  ```ts
+  const cronSecret = process.env.CRON_SECRET
+  if (!cronSecret) throw new Error('CRON_SECRET is not set')
+
+  // in buildConfig
+  jobs: {
+    access: {
+      run: ({ req }) => Boolean(req.user) || req.headers.get('authorization') === `Bearer ${cronSecret}`
+    }
+  }
+  ```
+
+- **`jobs.autoRun`** in the host's Payload config, on a long-running server (not serverless):
+  `autoRun: [{ cron: '* * * * *', limit: 10, queue: 'default' }]`. The translate jobs use the
+  `default` queue.
+
+Without either, jobs stay queued until an editor clicks *Run a batch now* in the review view, which
+runs three at a time in that request.
+
+### Migration when turning on jobs
+
+Registering a task or workflow makes Payload add the `payload-jobs` collection. On postgres and
+sqlite that is new tables (`payload_jobs`, `payload_jobs_log`) and their enums, including the task
+and workflow slugs; a host that already had other jobs gets new enum values instead. Run
+`payload migrate:create` after upgrading if the host had no jobs before, or had jobs but not the
+translate ones. MongoDB needs no migration.
 
 ## Manual translation
 

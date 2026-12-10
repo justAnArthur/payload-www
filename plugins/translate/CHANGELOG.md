@@ -28,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Bulk translation works with `autoTranslate: false`.** The translate task and workflow were
+  registered only with `autoTranslate` on, so a host that turned off translate-on-publish got
+  "Bulk translation needs autoTranslate enabled, which registers the translate jobs" from
+  *Translate untranslated* in `/admin/translations`, and the view showed no job progress.
+  The jobs are now registered whenever `review` or `autoTranslate` is on; `autoTranslate` only
+  gates the afterChange hook. With `review: false` and `autoTranslate: false` nothing changes.
+  **Migration:** a host with `autoTranslate: false` and `review` on (the default) now gets the
+  `payload-jobs` collection. On postgres and sqlite create and run a migration
+  (`payload migrate:create`) for the new `payload_jobs` and `payload_jobs_log` tables and their
+  enums. MongoDB needs none. The jobs also need a runner (a cron on `/api/payload-jobs/run` or
+  `jobs.autoRun`); see "Running the translate jobs" in the README.
+
 - **The translations detail view renders again** (regression in 3.4.0): the per-entity review
   loader stripped the field rows from every locale's result the way the overview does, so
   opening a locale cell crashed the admin with
