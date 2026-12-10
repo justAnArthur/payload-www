@@ -2,6 +2,8 @@ import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import sharp from 'sharp'
 import path from 'path'
 import { buildConfig } from 'payload'
+import { en } from '@payloadcms/translations/languages/en'
+import { sk } from '@payloadcms/translations/languages/sk'
 import { fileURLToPath } from 'url'
 import * as process from 'node:process'
 
@@ -80,6 +82,9 @@ export default buildConfig(withWWWConfig({
     },
 
     editor: defaultLexical,
+
+    // admin UI languages; the guide's chapters are written in both
+    i18n: { supportedLanguages: { en, sk } },
 
     localization: {
       defaultLocale,

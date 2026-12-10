@@ -2,7 +2,7 @@
 
 # payload-www
 
-[![payload-www](https://img.shields.io/npm/v/@justanarthur/payload-www?label=payload-www)](https://www.npmjs.com/package/@justanarthur/payload-www) [![plugin-seo](https://img.shields.io/npm/v/@justanarthur/payload-plugin-seo?label=plugin-seo)](https://www.npmjs.com/package/@justanarthur/payload-plugin-seo) [![plugin-translator](https://img.shields.io/npm/v/@justanarthur/payload-plugin-translator?label=plugin-translator)](https://www.npmjs.com/package/@justanarthur/payload-plugin-translator) [![imagehash-plugin](https://img.shields.io/npm/v/@justanarthur/payload-imagehash-plugin?label=imagehash-plugin)](https://www.npmjs.com/package/@justanarthur/payload-imagehash-plugin)
+[![payload-www](https://img.shields.io/npm/v/@justanarthur/payload-www?label=payload-www)](https://www.npmjs.com/package/@justanarthur/payload-www) [![plugin-seo](https://img.shields.io/npm/v/@justanarthur/payload-plugin-seo?label=plugin-seo)](https://www.npmjs.com/package/@justanarthur/payload-plugin-seo) [![plugin-translator](https://img.shields.io/npm/v/@justanarthur/payload-plugin-translator?label=plugin-translator)](https://www.npmjs.com/package/@justanarthur/payload-plugin-translator) [![imagehash-plugin](https://img.shields.io/npm/v/@justanarthur/payload-imagehash-plugin?label=imagehash-plugin)](https://www.npmjs.com/package/@justanarthur/payload-imagehash-plugin) [![plugin-guide](https://img.shields.io/npm/v/@justanarthur/payload-plugin-guide?label=plugin-guide)](https://www.npmjs.com/package/@justanarthur/payload-plugin-guide)
 
 A [Payload CMS](https://payloadcms.com) website toolkit — a reusable config builder and a set of
 Payload plugins, developed together in a [Bun](https://bun.sh) workspace monorepo.
@@ -18,6 +18,7 @@ bun add @justanarthur/payload-www \
 | package | path | README | description |
 |---|---|---|---|
 | `@justanarthur/payload-www` | `packages/payload-www` | [README](packages/payload-www/README.md) | Reusable Payload website template — config builder, collections, globals, blocks, fields, access, hooks, metadata (JSON-LD, hreflang), page renderers, and test helpers. |
+| `@justanarthur/payload-plugin-guide` | `plugins/guide` | [README](plugins/guide/README.md) | Editor how-to page in the admin: shared Slovak/English chapters, a chapter generated from the config, and per-site chapters. Standalone: hosts add it to `plugins`. |
 | `@justanarthur/payload-imagehash-plugin` | `plugins/imagehash` | [README](plugins/imagehash/README.md) | Automatic Blurhash / Thumbhash / LQIP encoding of uploaded images. |
 | `@justanarthur/payload-plugin-seo` | `plugins/seo` | [README](plugins/seo/README.md) | Meta title, description, image and preview fields, with auto-generation hooks and a built-in OpenAI fallback. |
 | `@justanarthur/payload-plugin-translator` | `plugins/translate` | [README](plugins/translate/README.md) | Automatic localization via Google, OpenAI, LibreTranslate, or custom resolvers. |
@@ -133,6 +134,7 @@ A commit's scope decides which package is bumped. The mapping is declared per pa
 | package | commit scopes |
 |---|---|
 | `@justanarthur/payload-www` | `payload-www`, `render`, `revalidation`, `www` |
+| `@justanarthur/payload-plugin-guide` | `guide`, `plugin-guide` |
 | `@justanarthur/payload-imagehash-plugin` | `imagehash`, `imghash`, `blurhash`, `thumbhash` |
 | `@justanarthur/payload-plugin-seo` | `seo` |
 | `@justanarthur/payload-plugin-translator` | `translate`, `translator`, `translation` |
