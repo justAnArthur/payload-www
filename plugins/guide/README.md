@@ -4,8 +4,9 @@ Adds an editor how-to page to the Payload admin, at `/admin/guide` by default. T
 chapters shared by every site, a chapter generated from the site's own config, and the site's
 own chapters, with a sticky table of contents on the right.
 
-- **Built-in chapters, in Slovak and English.** The language follows the admin UI language and
-  falls back to English. The chapters are: getting around the admin, your website (generated),
+- **Built-in chapters, in Slovak and English.** The language follows the content locale
+  selected in the admin, then the default content locale, then the admin UI language, then
+  English (see [Language](#language)). The chapters are: getting around the admin, your website (generated),
   pages and blocks, images and files, drafts and publishing, automatic translations, SEO,
   forms and inquiries, and users and passwords.
 - **A "Your website" chapter read from the config.** It lists collections and globals (drafts,
@@ -42,7 +43,8 @@ import { en } from '@payloadcms/translations/languages/en'
 import { sk } from '@payloadcms/translations/languages/sk'
 
 export default buildConfig({
-  // The guide follows the admin language; add `sk` to get the Slovak text.
+  // The guide follows the selected content locale (see Language below). Add `sk` here too if
+  // editors should also get the admin itself in Slovak.
   i18n: { supportedLanguages: { en, sk } },
   plugins: [
     guidePlugin({
@@ -72,6 +74,7 @@ bun payload generate:importmap
 | option | default | |
 |---|---|---|
 | `disabled` | `false` | Skip the plugin. |
+| `language` | `'contentLocale'` | What the guide's language follows: `'contentLocale'` or `'adminLanguage'`, see [Language](#language). |
 | `path` | `'/guide'` | Admin view path. |
 | `label` | `{ en: 'Guide', sk: 'Návod' }` | Page title and nav link label. |
 | `intro` | built-in | Text under the title. |
@@ -83,7 +86,8 @@ bun payload generate:importmap
 | `components` | — | Replace primitives with component paths, see below. |
 | `stylesheet` | `'all'` | Parts of the bundled CSS to load: `'all'`, `'base'` or `'none'`, see [Presets](#presets). |
 
-Text options take a string or `{ en, sk, ... }`. A missing language falls back to `en`.
+Text options take a string or `{ en, sk, ... }`. Each text uses the first language of the
+[language order](#language) it has, else `en`.
 
 The options are validated when the config builds. The build throws on:
 
@@ -117,7 +121,15 @@ The render context carries:
 - `site`: the `SiteInfo`, limited to what the reader can see
 - `figure(id)`: a bundled or host screenshot
 - `t`: Payload's admin translations, e.g. `t('version:publishChanges')`
-- `language`, `guideLanguage` and `adminRoute`
+- `guideLanguage`: the language the page and the built-in chapters are in (`'sk'` or `'en'`)
+- `language`: the admin UI language, which Payload's own labels and `t` use
+- `requestedLanguage`: the language the reader asked for, before any fallback (the selected
+  content locale, or the admin UI language with `language: 'adminLanguage'`)
+- `languages`: the whole [language order](#language), best first, ending in `'en'`
+- `adminRoute`
+
+A chapter written in the built-in languages should switch on `guideLanguage`, so it matches the
+rest of the page. A chapter with its own languages can pick from `languages`.
 
 Host chapters should build on `ui` rather than import the default primitives, so they match the
 rest of the page when a preset replaces them:
@@ -137,6 +149,38 @@ A chapter with a built-in id (`basics`, `site`, `pages`, `media`, `publishing`, 
 `seo`, `forms`, `users`) replaces that chapter in place, or at its `position` if it has one.
 Positions are taken among all built-in chapters, so `{ after: 'media' }` keeps its place on a
 site or for a reader without the media chapter.
+
+### Language
+
+The guide is about the content editors write, and its screenshots and examples usually show the
+site's main language. So by default (`language: 'contentLocale'`) it takes the first language in
+this order that it has texts for:
+
+1. the content locale selected in the admin's locale switcher (`?locale=`, else the user's last
+   choice, which is `req.locale` on the view);
+2. the config's default content locale (`localization.defaultLocale`);
+3. the admin UI language;
+4. English.
+
+A region-tagged code is tried as it is, then by its base language: a `sk-SK` locale gets the
+Slovak chapters, `en-US` the English ones.
+
+The built-in chapters exist in `sk` and `en`. On a site with the content locales `sk` (default),
+`cs`, `de` and `en`, selecting SK or EN shows the guide in that language, and selecting CS or DE
+shows it in Slovak, whatever the admin UI language. Switching the locale on the guide page
+renders it again in the new language. Without `localization` in the config, the guide follows
+the admin UI language.
+
+The order applies to every text: the built-in chapters and the host's `label`, `intro`, chapter
+titles and contents and figure `alt`s. A host text with a language the built-in chapters lack,
+such as `{ en, sk, cs }`, shows its `cs` text when CS is selected.
+
+This is a change from 0.3 and earlier, where the guide followed the admin UI language. Set
+`language: 'adminLanguage'` to keep that behaviour: the admin UI language, then English.
+
+Payload's own words stay in the admin UI language either way: the collection and global names in
+"Your website" and button names from `t`, so they match what the editor sees in the admin. The
+nav link label follows the admin UI language too.
 
 ### Theme
 

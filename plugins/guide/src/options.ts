@@ -2,11 +2,12 @@ import { isValidElement } from 'react'
 
 import { BUILT_IN_CHAPTER_IDS, DEFAULT_PATH, PACKAGE_NAME } from './constants'
 import { strings } from './i18n'
-import type { GuideChapterContent, GuideOptions, GuidePrimitiveName, GuideStylesheet, GuideTheme, Localized } from './types'
+import type { GuideChapterContent, GuideLanguageSource, GuideOptions, GuidePrimitiveName, GuideStylesheet, GuideTheme, Localized } from './types'
 
 export const PRIMITIVE_NAMES: readonly GuidePrimitiveName[] = ['Layout', 'Toc', 'Chapter', 'Heading', 'Callout', 'Steps', 'Figure', 'Kbd']
 
-export type ResolvedGuideOptions = Omit<GuideOptions, 'path' | 'label' | 'navLink' | 'stylesheet'> & {
+export type ResolvedGuideOptions = Omit<GuideOptions, 'language' | 'path' | 'label' | 'navLink' | 'stylesheet'> & {
+  language: GuideLanguageSource
   path: `/${string}`
   label: Localized<string>
   navLink: boolean
@@ -14,6 +15,7 @@ export type ResolvedGuideOptions = Omit<GuideOptions, 'path' | 'label' | 'navLin
 }
 
 const STYLESHEETS: readonly GuideStylesheet[] = ['all', 'base', 'none']
+const LANGUAGE_SOURCES: readonly GuideLanguageSource[] = ['contentLocale', 'adminLanguage']
 
 const fail = (message: string): never => {
   throw new Error(`${PACKAGE_NAME}: ${message}`)
@@ -41,6 +43,10 @@ export const resolveOptions = (options: GuideOptions = {}): ResolvedGuideOptions
     }
     const value = options.components?.[name as GuidePrimitiveName]
     if (typeof value !== 'string' || value.trim() === '') fail(`\`components.${name}\` must be a component path such as "@/components/guide#${name}".`)
+  }
+
+  if (options.language !== undefined && !LANGUAGE_SOURCES.includes(options.language)) {
+    fail(`\`language\` must be one of ${LANGUAGE_SOURCES.map((value) => JSON.stringify(value)).join(', ')}, got ${JSON.stringify(options.language)}.`)
   }
 
   if (options.stylesheet !== undefined && !STYLESHEETS.includes(options.stylesheet)) {
@@ -80,6 +86,7 @@ export const resolveOptions = (options: GuideOptions = {}): ResolvedGuideOptions
 
   return {
     ...options,
+    language: options.language ?? 'contentLocale',
     path,
     label: options.label ?? { en: strings.en.label, sk: strings.sk.label },
     navLink: options.navLink ?? true,

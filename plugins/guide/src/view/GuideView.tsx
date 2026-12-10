@@ -12,7 +12,8 @@ import { resolveChapters } from '../chapters/resolve'
 import { ASSETS_ENDPOINT, PACKAGE_NAME, ROOT_CLASS } from '../constants'
 import { bundledFigures } from '../generated/figures'
 import { guideBaseStyles, guidePrimitiveStyles } from '../generated/styles'
-import { localize, strings, toGuideLanguage } from '../i18n'
+import { localize, strings } from '../i18n'
+import { languagePreference, pickGuideLanguage } from '../language'
 import { PRIMITIVE_NAMES, type ResolvedGuideOptions, themeStyle } from '../options'
 import { readSiteInfo } from '../siteInfo'
 import type {
@@ -82,8 +83,17 @@ export const GuideView = async ({ initPageResult, params, searchParams }: AdminV
   }
   if (!permissions.canAccessAdmin) redirect(formatAdminURL({ adminRoute, path: unauthorized }))
 
-  const language = req.i18n.language
-  const guideLanguage = toGuideLanguage(language)
+  // `req.locale` is the locale switcher's choice: `?locale=`, else the user's saved preference, else
+  // the default. The switcher navigates to `?locale=…`, which renders this view again.
+  const adminLanguage = req.i18n.language
+  const languages = languagePreference({
+    source: options.language,
+    contentLocale: req.locale ?? undefined,
+    defaultLocale: payload.config.localization ? payload.config.localization.defaultLocale : undefined,
+    adminLanguage
+  })
+  const [requestedLanguage = adminLanguage] = languages
+  const guideLanguage = pickGuideLanguage(languages)
   const text = strings[guideLanguage]
   const t = (key: string, vars?: Record<string, unknown>) => (req.t as (key: string, vars?: Record<string, unknown>) => string)(key, vars)
 
@@ -108,16 +118,16 @@ export const GuideView = async ({ initPageResult, params, searchParams }: AdminV
   const figure = (id: FigureId) => {
     const host = options.figures?.[id]
     if (host) {
-      return { src: host.src, alt: host.alt ? localize(host.alt, language) : id, width: host.width, height: host.height }
+      return { src: host.src, alt: host.alt ? localize(host.alt, languages) : id, width: host.width, height: host.height }
     }
     const bundled = bundledFigures[id]
     if (!bundled) return undefined
     return { src: `${apiRoute}${ASSETS_ENDPOINT}/${id}.webp`, alt: id, ...bundled }
   }
 
-  const ctx: GuideRenderContext = { ui, language, guideLanguage, site, figure, adminRoute, t }
+  const ctx: GuideRenderContext = { ui, language: adminLanguage, requestedLanguage, languages, guideLanguage, site, figure, adminRoute, t }
   const chapters = resolveChapters(builtInChapters, options, site)
-  const title = localize(options.label, language)
+  const title = localize(options.label, languages)
 
   const { Layout: GuideLayout, Toc: GuideToc, Chapter: GuideChapter } = ui
 
@@ -135,16 +145,16 @@ export const GuideView = async ({ initPageResult, params, searchParams }: AdminV
       {options.stylesheet !== 'none' && <style href={`${PACKAGE_NAME}/base`} precedence="default">{guideBaseStyles}</style>}
       {options.stylesheet === 'all' && <style href={`${PACKAGE_NAME}/primitives`} precedence="default">{guidePrimitiveStyles}</style>}
       <Gutter>
-        <div className={ROOT_CLASS} lang={language} style={themeStyle(options.theme) as CSSProperties}>
+        <div className={ROOT_CLASS} lang={guideLanguage} style={themeStyle(options.theme) as CSSProperties}>
           <GuideLayout
-            intro={options.intro ? localize(options.intro, language) : text.intro}
-            language={language}
+            intro={options.intro ? localize(options.intro, languages) : text.intro}
+            language={guideLanguage}
             title={title}
-            toc={<GuideToc items={chapters.map(({ id, title: chapterTitle }) => ({ id, title: localize(chapterTitle, language) }))} title={text.contents}/>}
+            toc={<GuideToc items={chapters.map(({ id, title: chapterTitle }) => ({ id, title: localize(chapterTitle, languages) }))} title={text.contents}/>}
           >
             {chapters.map((chapter, index) => (
-              <GuideChapter id={chapter.id} index={index + 1} key={chapter.id} title={localize(chapter.title, language)}>
-                {renderContent(localize(chapter.content, language), ctx, payload.importMap, chapter.id)}
+              <GuideChapter id={chapter.id} index={index + 1} key={chapter.id} title={localize(chapter.title, languages)}>
+                {renderContent(localize(chapter.content, languages), ctx, payload.importMap, chapter.id)}
               </GuideChapter>
             ))}
           </GuideLayout>
