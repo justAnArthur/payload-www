@@ -135,10 +135,10 @@ export type QueryDocArgs =
 export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs<S>): Promise<DataFromCollectionSlug<S> | null> {
   'use cache'
   cacheLife('weeks')
-  const { findDoc } = await requireCacheHelpers()
+  const { findDoc, payload } = await requireCacheHelpers()
   const slugField = args.slugField ?? 'slug'
-  const find = (slug: string | null) => findDoc(args.collectionSlug as CollectionSlug, {
-    where: { [slugField]: { equals: slug } },
+  const find = (where: Where) => findDoc(args.collectionSlug as CollectionSlug, {
+    where,
     locale: args.locale,
     draft: args.draft ?? false,
     // the local api skips read access by default, and that access is what hides draft-only docs
@@ -146,10 +146,15 @@ export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs
     depth: args.depth ?? RENDER_DEPTH
   } as never)
 
-  const result = await find(args.slug)
-  // a where clause reads the locale's own column, so a locale that never got a slug misses on ''.
-  // the stored '' still wins — only look for null when no document claims the empty slug.
-  const doc = result ?? (isIndexSlug(args.slug) ? await find(null) : null)
+  const result = await find({ [slugField]: { equals: args.slug } })
+  // a where clause reads the locale's own column, so the home page misses on '' in a locale it
+  // was never written in (that column is null). look for the document storing '' in any locale
+  // then: a null slug alone also marks every other document missing from this locale, and those
+  // have no page here.
+  const localeCodes = payload.config.localization ? payload.config.localization.localeCodes : []
+  const doc = result ?? (isIndexSlug(args.slug) && localeCodes.length
+    ? await find({ or: localeCodes.map(code => ({ [`${slugField}.${code}`]: { equals: '' } })) })
+    : null)
 
   return (doc ?? null) as unknown as DataFromCollectionSlug<S> | null
 }

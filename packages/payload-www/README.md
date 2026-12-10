@@ -237,7 +237,8 @@ createCollectionPageExports({ config, importMap, routing, resolveLocales, slugSh
   intersected with them;
 - hreflang alternates, canonical URLs and `generateSitemap` cover served locales only, and the
   served default gets no prefix under `localePrefix: 'as-needed'` and is the `x-default`;
-- the sitemap enumerates documents in the served default locale.
+- the sitemap enumerates documents in the served default locale; a document without a slug
+  there is listed at its URL in the first served locale it has one in.
 
 The result is sanitized by `narrowRouting(routing, runtime)`: locales `routing` doesn't know are
 dropped, an unset or disabled default falls back to `routing.defaultLocale` when served, else to

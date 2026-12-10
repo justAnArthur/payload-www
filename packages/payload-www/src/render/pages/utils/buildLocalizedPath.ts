@@ -47,32 +47,47 @@ export function buildLocalizedPath(
   }`
 }
 
+/**
+ * Whether the document is the index (home) page: the one that stores an empty slug. A locale where
+ * a document has no slug at all (`null`, or missing) is a locale that document isn't in, not a
+ * sign that it is the home page.
+ */
+export function isHomeDoc(localesSlug: Record<string, string | null | undefined>) {
+  return Object.values(localesSlug).some(slug => slug === '')
+}
+
+/**
+ * The path of the document in every locale it exists in. A document without a slug in a locale has
+ * no page there and gets no path. The home page is the exception: it is addressed by the locale
+ * prefix alone, so it has a path in every locale, the ones it stores no slug for included (they
+ * serve it at their root too).
+ */
 export function buildLocalizedPaths(
-  localesSlug: Record<string, string>,
+  localesSlug: Record<string, string | null | undefined>,
   pagePathPrefix: PagePathPrefix | undefined,
   { routing }: { routing: RoutingConfig }
 ) {
-  // a blank slug means the doc isn't translated in that locale, and letting it
-  // through collapses the path onto the collection listing. the home page is the
-  // exception — it's addressed by its locale prefix alone, so every locale is
-  // blank there and dropping them would leave it with no alternates at all
-  const blankIsHome = !localesSlug[routing.defaultLocale]
+  const isHome = isHomeDoc(localesSlug)
 
   return routing.locales.reduce((paths, locale) => {
-    const slug = localesSlug[locale]
+    const slug = localesSlug[locale] ?? undefined
 
-    if (!slug && !blankIsHome) return paths
+    if (!slug && !isHome) return paths
 
     paths[locale] = buildLocalizedPath(locale, pagePathPrefix, slug, { routing })
     return paths
   }, {} as Record<string, string>)
 }
 
+/**
+ * hreflang alternates and the canonical URL of a document in `locale`. `canonical` is `undefined`
+ * when the document has no page in `locale`: it is never pointed at the locale root or listing.
+ */
 export function buildAlternates(
   locale: string,
-  ...args: [Record<string, string>, PagePathPrefix | undefined, { routing: RoutingConfig, siteUrl: string }]
-) {
-  const [localesSlug, pagePathPrefix, { routing, siteUrl }] = args
+  ...args: [Record<string, string | null | undefined>, PagePathPrefix | undefined, { routing: RoutingConfig, siteUrl: string }]
+): { languages: Record<string, string>; canonical: string | undefined } {
+  const [, , { routing, siteUrl }] = args
 
   const localizedPaths = buildLocalizedPaths(...args)
 
@@ -80,11 +95,10 @@ export function buildAlternates(
   if (defaultPath !== undefined) localizedPaths['x-default'] = defaultPath
 
   const canonical = localizedPaths[locale]
-    ?? buildLocalizedPath(locale, pagePathPrefix, localesSlug[locale], { routing })
 
   return ({
     languages: Object.fromEntries(Object.entries(localizedPaths).map(([key, value]) =>
       [key, siteUrl + value])),
-    canonical: siteUrl + canonical
+    canonical: canonical === undefined ? undefined : siteUrl + canonical
   })
 }

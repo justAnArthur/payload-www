@@ -18,7 +18,10 @@ type Doc = { id: number; slugs: Record<string, string | null> }
 
 // id 1 is the index document: an empty slug in en/uk, and untranslated (null) in de.
 // id 4 claims the empty slug in en/uk too, so the enumeration has to pick one of the two.
+// id 5 is written only in English: its null in uk/de means it has no page there, so it comes
+// first to show a null slug alone is never taken for the index.
 const docs: Doc[] = [
+  { id: 5, slugs: { en: 'english-only', uk: null, de: null } },
   { id: 1, slugs: { en: '', uk: '', de: null } },
   { id: 2, slugs: { en: 'about', uk: 'pro-nas', de: 'ueber-uns' } },
   { id: 3, slugs: { en: 'legal_terms', uk: 'legal_terms', de: 'legal_terms' } },
@@ -27,17 +30,26 @@ const docs: Doc[] = [
 
 const slugIn = (doc: Doc, locale: string) => doc.slugs[locale] ?? null
 
+type SlugWhere = Record<string, { equals?: string | null }>
+
 type FindArgs = {
   locale: string
   limit?: number
-  where?: { slug?: { equals?: string | null } }
+  where?: SlugWhere & { or?: SlugWhere[] }
 }
 
-// payload's where clause reads the locale's own column — no fallback, so null only matches null
+// payload's where clause reads the locale's own column — no fallback, so null only matches null.
+// `slug.<locale>` reads that locale's column instead
+function matches(doc: Doc, locale: string, where: SlugWhere & { or?: SlugWhere[] }): boolean {
+  if (where.or) return where.or.some((clause) => matches(doc, locale, clause))
+  return Object.entries(where).every(([path, { equals }]) => {
+    const [, pathLocale = locale] = path.split('.')
+    return slugIn(doc, pathLocale) === (equals ?? null)
+  })
+}
+
 const find = vi.fn(async ({ locale, limit, where }: FindArgs) => {
-  const matching = where?.slug
-    ? docs.filter((doc) => slugIn(doc, locale) === (where.slug?.equals ?? null))
-    : docs
+  const matching = where ? docs.filter((doc) => matches(doc, locale, where)) : docs
   const page = limit ? matching.slice(0, limit) : matching
   return { docs: page, totalDocs: matching.length, page: 1, totalPages: 1 }
 })
@@ -50,7 +62,12 @@ const findByID = async ({ id, locale }: { id: number; locale: string }) => {
 
 vi.mock('payload', () => ({
   getPayload: async () => ({
-    config: { collections: [], globals: [], custom: { payloadRevalidate: { lists: {}, options: {} } } },
+    config: {
+      collections: [],
+      globals: [],
+      localization: { localeCodes: ['en', 'uk', 'de'] },
+      custom: { payloadRevalidate: { lists: {}, options: {} } }
+    },
     find,
     findByID
   })
@@ -137,7 +154,8 @@ describe('queryDocBySlug on an empty slug', () => {
     expect(await queryDocBySlug({ collectionSlug: 'pages', slug: '', locale: 'en' })).toMatchObject({ id: 1 })
   })
 
-  it('falls back to a null slug when no document stores an empty one', async () => {
+  // de stores null for the index (id 1) and for the English-only page listed ahead of it (id 5)
+  it('falls back to the document storing an empty slug in another locale, not any null slug', async () => {
     expect(await queryDocBySlug({ collectionSlug: 'pages', slug: '', locale: 'de' })).toMatchObject({ id: 1 })
   })
 

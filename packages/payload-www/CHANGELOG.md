@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A page without a slug in a locale is no longer treated as that locale's home page. On a site
+  whose default locale is `sk`, every page written only in English (no `sk` slug) got `/` as its
+  `sk` URL, so the sitemap listed `/` once per such page, their hreflang alternates and
+  `x-default` pointed at the home page, and `llms.txt` linked them there. Only the home page, the
+  document storing an empty slug, now lives at a locale root:
+  - `buildLocalizedPaths` gives a document a path only in the locales it has a slug in; the home
+    page keeps one in every locale. The new `isHomeDoc` (internal) names it.
+  - `buildAlternates` returns no `canonical` for a locale the document isn't in, instead of the
+    locale root or the collection listing.
+  - `listDocs` (sitemap, `llms.txt`) leaves out documents without a slug in the listed locale, the
+    default locale included, and `generateMetadata` returns no metadata for one.
+  - `generateSitemap` still lists each document once, at its default-locale URL; a document
+    missing from the default locale is now listed at its URL in the first served locale it has
+    (`/en/careers`) instead of at `/`, and its alternates name only the locales it is in.
+  - `queryDocBySlug` for the empty slug in a locale the home page stores no slug for now finds the
+    document storing `''` in another locale. It used to take any document with a `null` slug
+    there, which could be a page missing from that locale rather than the home page.
+
+## [3.2.0] - 2026-12-10
+
 A minor release: no API or type changes, but a read that fails now fails the render instead of
 quietly giving `null`, and a misspelled global slug now throws. See **Upgrading** below.
 

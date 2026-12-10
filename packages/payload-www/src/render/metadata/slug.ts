@@ -18,7 +18,8 @@ export function slugToParamsSlug(
   return shape === 'catch-all' ? slug.split(SLUG_NESTED_DIVIDER) : slug
 }
 
-// the index document carries no slug — an untranslated locale stores null rather than ''
+// whether a requested slug addresses the index (a bare locale root). the index document itself is
+// the one storing ''; a stored null means the document was never written in that locale (see isHomeDoc)
 export function isIndexSlug(slug: string | null | undefined): boolean {
   return !slug
 }

@@ -22,7 +22,9 @@ type Doc = { id: number; slugs: Record<string, string | null> }
 
 const docs: Doc[] = [
   { id: 1, slugs: { en: '', sk: '', cs: '' } },
-  { id: 2, slugs: { en: 'about', sk: 'o-nas', cs: 'o-nas-cs' } }
+  { id: 2, slugs: { en: 'about', sk: 'o-nas', cs: 'o-nas-cs' } },
+  // written only in English: no page in sk or cs, and never the home page
+  { id: 3, slugs: { en: 'careers', sk: null } }
 ]
 
 const find = vi.fn(async ({ locale, where }: { locale: string; where?: { slug?: { equals?: string | null } } }) => {
@@ -38,7 +40,12 @@ const findByID = async ({ id, locale }: { id: number; locale: string }) => {
 
 vi.mock('payload', () => ({
   getPayload: async () => ({
-    config: { collections: [], globals: [], custom: { payloadRevalidate: { lists: {}, options: {} } } },
+    config: {
+      collections: [],
+      globals: [],
+      localization: { localeCodes: ['en', 'sk', 'cs'] },
+      custom: { payloadRevalidate: { lists: {}, options: {} } }
+    },
     find,
     findByID
   })
@@ -141,8 +148,36 @@ describe('createCollectionPageExports with resolveLocales', () => {
   it('builds the sitemap in the runtime default locale', async () => {
     const sitemap = await pageExports({ resolveLocales }).generateSitemap()
 
-    expect(sitemap.map((entry) => entry.url)).toEqual([siteUrl, `${siteUrl}/o-nas`])
+    expect(sitemap.map((entry) => entry.url)).toEqual([siteUrl, `${siteUrl}/o-nas`, `${siteUrl}/en/careers`])
     expect(Object.keys(sitemap[1].alternates?.languages ?? {})).not.toContain('cs')
+  })
+
+  // the sk site's sitemap listed "/" once per English-only page: a missing sk slug read as the home page
+  it('lists a page missing from the default locale at its own url, not the home page', async () => {
+    const sitemap = await pageExports({ resolveLocales }).generateSitemap()
+
+    expect(sitemap.filter((entry) => entry.url === siteUrl)).toHaveLength(1)
+    expect(sitemap.find((entry) => entry.url === `${siteUrl}/en/careers`)?.alternates?.languages)
+      .toEqual({ en: `${siteUrl}/en/careers` })
+    expect(sitemap.flatMap((entry) => Object.values(entry.alternates?.languages ?? {})).filter((url) => url === siteUrl))
+      .toHaveLength(2) // the home page's own sk alternate and its x-default
+  })
+
+  it('leaves a page out of the listing of a locale it has no slug in', async () => {
+    const { listDocs, findDoc } = pageExports({ resolveLocales }).generateSitemap
+
+    expect((await listDocs('sk')).map((entry) => entry.doc.id)).toEqual([1, 2])
+    expect((await listDocs('en')).map((entry) => entry.url)).toContain(`${siteUrl}/en/careers`)
+    expect(await findDoc('/')).toMatchObject({ doc: { id: 1 } })
+    expect(await findDoc('/en/careers')).toMatchObject({ doc: { id: 3 }, url: `${siteUrl}/en/careers` })
+  })
+
+  it('gives an English-only page en alternates only', async () => {
+    const { alternates } = await pageExports({ resolveLocales }).generateMetadata(pageProps('en', ['careers'])) as {
+      alternates: { canonical: string; languages: Record<string, string> }
+    }
+
+    expect(alternates).toEqual({ canonical: `${siteUrl}/en/careers`, languages: { en: `${siteUrl}/en/careers` } })
   })
 
   it('keeps the full static routing without the option', async () => {
