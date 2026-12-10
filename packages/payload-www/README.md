@@ -704,10 +704,11 @@ For agents migrating from older docs:
 
 ```bash
 bun install
+bun run build:deps # builds the sibling plugins it imports (seo, translator, imagehash)
 bun run build      # bunup + scripts/strip-createRequire.mjs
-bun run typecheck  # tsc --noEmit
+bun run typecheck  # tsc --noEmit (needs build:deps in a fresh checkout)
 bun run test       # vitest run
-bun run test:dist  # checks on the built dist (after build; prepublishOnly runs it)
+bun run test:dist  # checks on the built dist: builds the plugins, needs `build` first (prepublishOnly runs it)
 bun run check      # all of the above, in order
 ```
 

@@ -6,8 +6,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**3.0.1 and 3.1.0 were tagged but never published to npm**: `prepublishOnly` failed in the
+publish job (see the publishing fix below). The latest published version is 3.0.0. Everything
+below, including the seed fix tagged as 3.0.1 and the `link({ skipUrlTranslation })` option tagged
+as 3.1.0, ships in the next published version.
+
+### Added
+
+- `link({ skipUrlTranslation })` marks a custom link's URL with `custom.translator.skip`, for URLs
+  that differ per locale. Off by default (tagged as 3.1.0, not published).
+
 ### Fixed
 
+- Publishing: `test:dist`, which `prepublishOnly` runs after the build, first builds the workspace
+  packages this one imports (`build:deps`: the seo, translator and imagehash plugins, read from
+  `dependencies` / `peerDependencies`). The publish job builds only the package it publishes, so
+  the built `dist/metadata.js` could not resolve `@justanarthur/payload-plugin-seo/root-jsonld` and
+  the 3.0.1 and 3.1.0 publishes failed.
 - One `seedPayloadCache({ config })` call now seeds the query getters of every subpath, so a module
   that seeds the cache no longer depends on which route a build worker rendered first. The
   subpaths (`/metadata`, `/render-pages`, `/sitemap`, `/collections`, `/pages`) were bundled
