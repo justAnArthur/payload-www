@@ -34,7 +34,7 @@ export const Detail = ({ adminRoute, review, onlyIssues, tab, page }: {
 }) => {
   const rows = onlyIssues ? review.fields.filter((field) => field.state !== 'ok') : review.fields
   const { summary } = review
-  const tone = summary.slugMissing || summary.coverage < 50 ? 'bad' : summary.coverage < 100 ? 'warn' : 'ok'
+  const tone = review.failure || summary.slugMissing || summary.coverage < 50 ? 'bad' : summary.coverage < 100 ? 'warn' : 'ok'
 
   const counters = [
     { label: 'translated', value: `${summary.coverage}%`, note: `${summary.ok} of ${summary.total} fields`, bar: true },
@@ -71,6 +71,7 @@ export const Detail = ({ adminRoute, review, onlyIssues, tab, page }: {
       </div>
 
       <div className="tr__meta">
+        {review.failure && <span className="tr__chip tr__chip--bad">not saved: {review.failure}</span>}
         {summary.slugMissing && <span className="tr__chip tr__chip--bad">no slug: the page 404s in {review.locale}</span>}
         {review.stale && <span className="tr__chip">↻ source changed since the last translation</span>}
         {review.translatedAt && <span className="tr__chip">translated {new Date(review.translatedAt).toLocaleString()}</span>}

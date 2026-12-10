@@ -26,7 +26,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   queue (which used to queue jobs with no resolver). Auto-translate logs the same message and
   skips, as before.
 
+- With the translate jobs registered (`review` or `autoTranslate` on), the host's own `jobs`
+  options are no longer overwritten:
+  - **Breaking:** `jobs.deleteJobOnComplete: true` in the host config throws at startup. The
+    translator used to set it to `false` silently; the review view needs finished jobs.
+  - A host's `jobs.jobsCollectionOverrides` now runs (after the translator's) instead of being
+    dropped, and can hide the jobs collection again.
+  - Hosts with `autoTranslate: false` and `review` on now see **Payload Jobs** under **System**
+    in the admin nav, as hosts with `autoTranslate` on already did.
+- The review view fails with an error naming the missing jobs when something removed the
+  translate workflow or the `payload-jobs` collection from the config, instead of quietly
+  showing no job progress. The detail view's last-job chip does the same, and a failed jobs
+  query now surfaces as an error instead of showing no job; "no job yet" still shows nothing.
+
 ### Fixed
+
+- **One locale failing no longer stops the others, and a slug clash is not retried.** A translate
+  job covers several target locales, one after another. When one locale failed, the error ended
+  the job, so the locales after it were never translated, and Payload retried the whole job
+  three times before marking it failed. On a host with one domain per locale this happened on
+  every publish: the SK page `kontakt` translated to CS `kontakt`, which a CS-only page already
+  had, the unique slug index rejected it, and DE and EN were never tried.
+  Now:
+  - every locale runs even when an earlier one failed. A transient error (resolver down,
+    database unreachable) still fails the task, and Payload retries it; the retry skips the
+    locales that already finished. Payload's job log keeps only the first error, so every
+    failing locale's error is also logged and stored on its translation status.
+  - a translated slug that another document already holds in that locale is checked before
+    the write, trashed documents included (they keep their slug). A slug the unique index
+    rejects after that check (another save took it meanwhile) is a slug clash too.
+    **That locale is not saved at all**: the document keeps no slug there and so
+    no URL, and no existing translation or slug is touched. Saving the other fields without
+    a slug is not possible as a publish (the slug is required) and as a draft would mark the
+    whole document as changed, and the next publish in any locale would publish it.
+  - a slug clash or a field validation error is deterministic, so it is not retried: the task
+    completes with the failure as its output, and the job fails once with every locale's
+    reason, e.g. ``cs: slug clash: `kontakt` already belongs to pages #28 in cs``.
+  - the reason is stored per locale on the `translation-status` collection (new `failure`
+    field). `/admin/translations` shows it as `!` in the overview cell and as a red
+    *not saved* chip on the detail page, until a translation or review of that locale succeeds.
+    The review view's per-document translate action reports it the same way instead of a
+    generic validation error.
+  **Migration:** every host with `review` on (the default) gets a new `failure` column on
+  `translation_status`. On postgres and sqlite create and run a migration
+  (`payload migrate:create`); when upgrading from 4.x, one migration covers this and the jobs
+  tables below. MongoDB needs none.
+- **The index page (empty slug) translates.** The source slug `''` addresses the index, but the
+  traversal skipped empty values, so the target locale had no slug and the required slug failed
+  validation (`The following field is invalid: Slug`) on every run. The target now gets `''`
+  too, which is a slug clash when that locale already has its own index page. A stored `''` in
+  the target is kept like any other existing slug, so a translation never moves a locale's index.
+
+- **Bulk translation works with `autoTranslate: false`.** The translate task and workflow were
+  registered only with `autoTranslate` on, so a host that turned off translate-on-publish got
+  "Bulk translation needs autoTranslate enabled, which registers the translate jobs" from
+  *Translate untranslated* in `/admin/translations`, and the view showed no job progress.
+  The jobs are now registered whenever `review` or `autoTranslate` is on; `autoTranslate` only
+  gates the afterChange hook. With `review: false` and `autoTranslate: false` nothing changes.
+  **Migration:** a host with `autoTranslate: false` and `review` on (the default) now gets the
+  `payload-jobs` collection. On postgres and sqlite create and run a migration
+  (`payload migrate:create`) for the new `payload_jobs` and `payload_jobs_log` tables and their
+  enums. MongoDB needs none. The jobs also need a runner (a cron on `/api/payload-jobs/run` or
+  `jobs.autoRun`); see "Running the translate jobs" in the README.
 
 - **The translations detail view renders again** (regression in 3.4.0): the per-entity review
   loader stripped the field rows from every locale's result the way the overview does, so

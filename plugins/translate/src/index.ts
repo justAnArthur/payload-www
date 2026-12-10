@@ -51,6 +51,8 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
 
     const autoTranslate = pluginConfig.autoTranslate ?? true
     const review = pluginConfig.review ?? true
+    // the afterChange hook queues the jobs, and the review view's bulk action and job progress read them
+    const registerJobs = autoTranslate || review
 
     const updatedConfig: Config = {
       ...config,
@@ -159,7 +161,7 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
           ...deepMerge(config.i18n?.translations ?? {}, translations)
         }
       },
-      ...(autoTranslate
+      ...(registerJobs
         ? {
             jobs: {
               ...(config.jobs ?? {}),
@@ -168,15 +170,9 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
                 config.jobs?.workflows,
                 createTranslateWorkflow()
                ),
-              deleteJobOnComplete: false,
-              jobsCollectionOverrides: ({ defaultJobsCollection }) => {
-                defaultJobsCollection.admin = {
-                  ...defaultJobsCollection.admin,
-                  hidden: false,
-                  group: 'System'
-                }
-                return defaultJobsCollection
-              }
+              // the review view reads finished jobs to show each document's last translation run
+              deleteJobOnComplete: keepFinishedJobs(config.jobs?.deleteJobOnComplete),
+              jobsCollectionOverrides: showJobsCollection(config.jobs?.jobsCollectionOverrides)
             }
           }
         : {})
@@ -187,6 +183,27 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
 }
 
 
+
+type JobsConfig = NonNullable<Config['jobs']>
+
+function keepFinishedJobs(deleteJobOnComplete: JobsConfig['deleteJobOnComplete']): false {
+  if (deleteJobOnComplete === true)
+    throw new Error(
+      'translator: `jobs.deleteJobOnComplete: true` conflicts with the translate jobs, which keep finished jobs so the review view can show the last translation run of each document. Remove the option, or set both `autoTranslate: false` and `review: false` if the translator should register no jobs.'
+    )
+  return false
+}
+
+/**
+ * shows the jobs collection (Payload hides it by default) so editors can see failed translations,
+ * then hands it to the host's own override, which has the last word, `admin.hidden` included
+ */
+function showJobsCollection(hostOverrides: JobsConfig['jobsCollectionOverrides']): NonNullable<JobsConfig['jobsCollectionOverrides']> {
+  return ({ defaultJobsCollection }) => {
+    const shown = { ...defaultJobsCollection, admin: { ...defaultJobsCollection.admin, hidden: false } }
+    return hostOverrides ? hostOverrides({ defaultJobsCollection: shown }) : shown
+  }
+}
 
 function ensureJobBySlug<T extends { slug: string }>(existing: T[] | undefined, job: T): T[] {
   const list = existing ?? []

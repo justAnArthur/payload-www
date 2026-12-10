@@ -25,7 +25,7 @@ export const ReviewActions = ({ entity, locale, reviewed }: { entity: string; lo
       })
       const result = await res.json().catch(() => ({}))
 
-      if (!res.ok || !result.success) throw new Error(result?.errors?.[0]?.message ?? 'request failed')
+      if (!res.ok || !result.success) throw new Error(result?.failure ?? result?.errors?.[0]?.message ?? 'request failed')
 
       toast.success(action === 'mark-reviewed' ? `${locale} marked as reviewed` : `${locale} translated`)
       // the view is server rendered; reload to recompute coverage

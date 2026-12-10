@@ -5,9 +5,8 @@ import type { TranslatorConfig } from '../types'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import type { TranslateMode } from '../utils/translateMode'
 import { entityKey } from './entityKey'
+import { assertTranslateJobs, JOBS_SLUG } from './jobsRegistered'
 import { type EntityReview, loadCollectionReview, loadGlobalsReview, readLocales } from './loadReview'
-
-const JOBS_SLUG = 'payload-jobs'
 
 type JobInput = { collection?: string; global?: string; id?: number | string; toLocales?: string[]; toLocale?: string }
 
@@ -19,13 +18,9 @@ const pendingWhere: Where = {
   ]
 }
 
-export const hasTranslateWorkflow = (req: PayloadRequest) =>
-  Boolean(req.payload.config.jobs?.workflows?.some((workflow) => workflow.slug === TRANSLATE_WORKFLOW_SLUG)) &&
-  Boolean(req.payload.collections[JOBS_SLUG as never])
-
 /** queued, running and recently failed translate workflows */
 export const loadJobsProgress = async (req: PayloadRequest) => {
-  if (!hasTranslateWorkflow(req)) return null
+  assertTranslateJobs(req)
 
   const count = (where: Where) =>
     req.payload.count({ collection: JOBS_SLUG as never, where, overrideAccess: true, req }).then(({ totalDocs }) => totalDocs)

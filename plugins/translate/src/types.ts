@@ -13,7 +13,11 @@ export type TranslatorConfig = {
   
   resolvers: TranslateResolver[],
 
-  
+  /**
+   * translate other locales when a document is published in the default locale (default true).
+   * only gates the afterChange hook: the translate jobs stay registered while `review` is on,
+   * so the review view's bulk translation works either way
+   */
   autoTranslate?: boolean,
 
   /**

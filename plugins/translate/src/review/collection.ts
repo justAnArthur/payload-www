@@ -23,6 +23,8 @@ export const createTranslationStatusCollection = (): CollectionConfig => ({
     { name: 'translatedAt', type: 'date' },
     { name: 'reviewedHash', type: 'text' },
     { name: 'reviewedAt', type: 'date' },
-    { name: 'reviewedBy', type: 'text' }
+    { name: 'reviewedBy', type: 'text' },
+    // set when a job could not save the locale (e.g. a slug clash), cleared by the next success
+    { name: 'failure', type: 'text' }
   ]
 })
