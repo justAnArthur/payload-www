@@ -5,7 +5,7 @@ export default defineConfig({
   entry: ['src/exports/*'],
   format: ['esm'],
   clean: true,
-  splitting: false,
+  splitting: true,
   dts: { inferTypes: true },
   external: [
     /^node:/,

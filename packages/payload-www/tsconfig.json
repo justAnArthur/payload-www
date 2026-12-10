@@ -28,7 +28,9 @@
   "include": [
     "src/**/*",
     "bunup.config.ts",
-    "tests/**/*"
+    "tests/**/*",
+    "tests-dist/**/*",
+    "vitest.dist.config.ts"
   ],
   "exclude": [
     "node_modules",

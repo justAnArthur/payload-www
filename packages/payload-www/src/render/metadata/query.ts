@@ -41,7 +41,8 @@ async function requireCacheHelpers(): Promise<CacheContext> {
   }
   throw new Error(
     '[payload-www] seedPayloadCache({ config }) must be called before any query getter. ' +
-    'Call it from createCollectionPageExports / createRootLayoutExports factory, or in your root layout.'
+    'createCollectionPageExports and createRootLayoutExports call it; a module that renders without them ' +
+    '(app/global-not-found.tsx, a route handler, a custom layout) calls seedPayloadCache({ config }) itself, at module level.'
   )
 }
 
