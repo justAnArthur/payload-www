@@ -39,6 +39,10 @@ export const updateEntity = ({
         data,
         depth,
         context: { disableAutoTranslate: true },
+        // a global's update merges the data into the stored global read in this locale; with
+        // fallback on, every field the locale lacks would be read, and saved, as the default
+        // locale's value, skipped fields included
+        fallbackLocale: false,
         locale: locale as any,
         overrideAccess,
         req: isolatedReq,
@@ -49,6 +53,7 @@ export const updateEntity = ({
         context: { disableAutoTranslate: true },
         data,
         depth,
+        fallbackLocale: false,
         id: id as number | string,
         locale: locale as any,
         overrideAccess,
