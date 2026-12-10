@@ -93,6 +93,7 @@
     "he": "^1.2.0"
   },
   "devDependencies": {
+    "@payloadcms/db-sqlite": "3.88.0",
     "@payloadcms/next": "3.88.0",
     "@payloadcms/translations": "3.88.0",
     "@payloadcms/ui": "3.88.0",

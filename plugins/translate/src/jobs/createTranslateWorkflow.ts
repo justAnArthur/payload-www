@@ -1,6 +1,8 @@
 import type { WorkflowConfig, WorkflowHandler } from 'payload'
 import { JobCancelledError } from 'payload'
 
+import { recordTranslationFailure } from '../review/recordTranslationStatus'
+
 
 
 export type TranslateWorkflowConfig = Omit<WorkflowConfig, 'handler'> & {
@@ -117,6 +119,16 @@ export function createTranslateWorkflow(
         } catch (error) {
           if (error instanceof JobCancelledError) throw error
           retryable.push(error)
+
+          // only the first error reaches Payload's job log, so every locale's error is logged
+          // here and kept on its translation status, where the review view shows it
+          const message = error instanceof Error ? error.message : String(error)
+          req.payload.logger.error({ jobId: job.id, msg: `[translate] ${entityKey} → ${target} failed, the job retries it: ${message}` })
+          try {
+            await recordTranslationFailure({ req, collectionSlug: collection, globalSlug: global, id, locale: target, failure: `error: ${message}` })
+          } catch (recordError) {
+            req.payload.logger.error({ jobId: job.id, msg: `[translate] could not record the failure of ${entityKey} → ${target}: ${String(recordError)}` })
+          }
         }
       }
 

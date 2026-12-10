@@ -222,7 +222,9 @@ translate ones. MongoDB needs no migration.
 
 The `translation-status` collection (added with `review`) has a `failure` field since the
 per-locale failure fix. On postgres and sqlite that is a new `failure` column on
-`translation_status`: run `payload migrate:create` and the migration after upgrading.
+`translation_status`: run `payload migrate:create` and the migration after upgrading. A host
+that also turns on the jobs with this upgrade covers both in one migration. MongoDB needs no
+migration.
 
 ## Manual translation
 

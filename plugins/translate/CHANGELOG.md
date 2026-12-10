@@ -50,9 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Now:
   - every locale runs even when an earlier one failed. A transient error (resolver down,
     database unreachable) still fails the task, and Payload retries it; the retry skips the
-    locales that already finished.
+    locales that already finished. Payload's job log keeps only the first error, so every
+    failing locale's error is also logged and stored on its translation status.
   - a translated slug that another document already holds in that locale is checked before
-    the write. **That locale is not saved at all**: the document keeps no slug there and so
+    the write, trashed documents included (they keep their slug). A slug the unique index
+    rejects after that check (another save took it meanwhile) is a slug clash too.
+    **That locale is not saved at all**: the document keeps no slug there and so
     no URL, and no existing translation or slug is touched. Saving the other fields without
     a slug is not possible as a publish (the slug is required) and as a draft would mark the
     whole document as changed, and the next publish in any locale would publish it.
@@ -64,13 +67,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     *not saved* chip on the detail page, until a translation or review of that locale succeeds.
     The review view's per-document translate action reports it the same way instead of a
     generic validation error.
+  **Migration:** every host with `review` on (the default) gets a new `failure` column on
+  `translation_status`. On postgres and sqlite create and run a migration
+  (`payload migrate:create`); when upgrading from 4.x, one migration covers this and the jobs
+  tables below. MongoDB needs none.
 - **The index page (empty slug) translates.** The source slug `''` addresses the index, but the
   traversal skipped empty values, so the target locale had no slug and the required slug failed
   validation (`The following field is invalid: Slug`) on every run. The target now gets `''`
   too, which is a slug clash when that locale already has its own index page. A stored `''` in
   the target is kept like any other existing slug, so a translation never moves a locale's index.
-  **Migration:** the `failure` field is a new `failure` column on `translation_status`. On
-  postgres and sqlite create and run a migration (`payload migrate:create`). MongoDB needs none.
 
 - **Bulk translation works with `autoTranslate: false`.** The translate task and workflow were
   registered only with `autoTranslate` on, so a host that turned off translate-on-publish got

@@ -35,8 +35,10 @@ const findSlugOwner = async ({ req, collectionSlug, id, locale, slug }: {
 }) => {
   const { docs } = await req.payload.find({
     collection: collectionSlug as CollectionSlug,
-    locale: locale as never,
-    fallbackLocale: false as never,
+    locale,
+    fallbackLocale: false,
+    // a trashed document keeps its slug, and the unique index still holds it
+    trash: true,
     where: { and: [{ slug: { equals: slug } }, { id: { not_equals: id } }] },
     limit: 1,
     pagination: false,
@@ -75,8 +77,13 @@ export const persistTranslation = async ({
     await updateEntity({ collectionSlug, data, depth: 0, globalSlug, id, locale, overrideAccess, req })
   } catch (error) {
     // field validation is deterministic: the same data fails the same way on every retry
-    if (error instanceof ValidationError) return fail(`invalid: ${error.message}`)
-    throw error
+    if (!(error instanceof ValidationError)) throw error
+
+    // another save took the slug between the check above and this write: the unique index says so
+    const slugRejected = typeof slug === 'string' && error.data.errors.some(({ path }) => path === 'slug')
+    return fail(slugRejected
+      ? `slug clash: ${describeSlug(slug)} was taken by another ${collectionSlug ?? globalSlug} document in ${locale}`
+      : `invalid: ${error.message}`)
   }
 
   await recordTranslationStatus({ req, collectionSlug, globalSlug, id, locale, config, dataFrom })
