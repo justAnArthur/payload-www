@@ -459,7 +459,10 @@ in the host's `revalidatePlugin()` registration (see [Caching](#caching) below).
 
 The lib's cached query layer (`queryDocBySlug`, `queryGlobal`, `queryDocs`, `queryAllDocs`,
 `queryAllLocaleSlugs`, `queryDocByID`) wraps `@pro-laico/payload-revalidate`'s finders in `'use cache'` + `cacheLife('weeks')`
-scopes. Setup:
+scopes. A getter returns `null` only for a document that is really absent (not found, or not
+readable by the public); any other error (a timeout, an exhausted pool) rejects, so it is not
+cached and the render fails instead of caching a page without its header, footer or settings. A
+prerendered page keeps its last good version. Setup:
 
 1. **Install the peer deps at the workspace root** (not in the lib's `dependencies` — `file:` links
    in a published `package.json` break downstream installs):
