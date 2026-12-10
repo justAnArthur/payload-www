@@ -247,10 +247,13 @@ export const traverseFields = (args: TraverseArgs) => {
 
         // the target locale has its own rows. no mode adds, drops or reorders them: rows carry no
         // link to their source row, so a row the locale added on purpose (an extra nav or legal link,
-        // its own office) can't be told apart from an out-of-date one. rows that line up with the
-        // source by position and block type are walked like any other fields, by mode: `missing`
-        // fills their empty fields. anything else is left alone, and not reported to the review
-        // view either, since no job would change it
+        // its own office) can't be told apart from an out-of-date one. for the same reason a field
+        // left empty in such a row may be the locale's choice, or belong to a different row that
+        // only sits at the same index: `missing`, which only fills what the target lacks, leaves
+        // the whole field alone. `untranslated` and `all` walk rows that line up with the source by
+        // position and block type and change their text by mode. anything else is left alone, and
+        // not reported to the review view either, since no job would change it
+        if (emptyOnly && !retranslateIdentical) break
         if (sameShape(rowsFrom, storedRows, isBlocks) && sameShape(rowsFrom, current, isBlocks))
           walk(current, stored ? storedRows : undefined)
 

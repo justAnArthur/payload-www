@@ -193,18 +193,17 @@ describe('a localized array or blocks field the target locale already has rows i
     })
   }
 
-  it('fills only the empty leaves of rows that line up in missing mode', () => {
+  it('leaves rows that line up alone in missing mode, their empty fields included', () => {
     const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: null }, { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }] }
+    const before = structuredClone(target)
 
-    const { values } = run('missing', layoutFields, {
+    const { values, syncedValues } = run('missing', layoutFields, {
       layout: [{ id: 'en1', blockType: 'hero', title: 'Welcome', image: 4 }, { id: 'en2', blockType: 'offices', heading: 'Offices' }]
     }, target)
 
-    expect(values.map((v) => v.path)).toEqual(['layout[0](hero).title'])
-    expect(target.layout).toEqual([
-      { id: 'cs1', blockType: 'hero', title: 'T(Welcome)', image: 4 },
-      { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }
-    ])
+    expect(values).toHaveLength(0)
+    expect(syncedValues.count).toBe(0)
+    expect(target).toEqual(before)
   })
 
   it('fills empty leaves and keeps set values in rows that line up, in untranslated and all mode', () => {

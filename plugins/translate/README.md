@@ -133,7 +133,7 @@ is neither shown nor written.
 | Localized select, checkbox, radio, number, date, code, email, point, upload, relationship, URL/email/number-only text, and rich text with no text to translate | copied from the source only when the target has none | same | same |
 | JSON keys and non-text JSON values only the target has | kept | kept | kept |
 | Localized array or blocks field, target has no rows | built from the source and translated | same | same |
-| Localized array or blocks field, target rows line up with the source (same count and, for blocks, the same block type at each index) | their fields follow the rules above: empty ones are filled | same | same |
+| Localized array or blocks field, target rows line up with the source (same count and, for blocks, the same block type at each index) | **left alone**, empty fields in the rows included | their fields follow the rules above: empty ones are filled | same |
 | Localized array or blocks field, target rows don't line up | **left alone**, and not counted in the review view | same | same |
 
 A non-localized value is shared by every locale, so it is never in question.
@@ -144,12 +144,19 @@ legal link or office) from an out-of-date one. That is why no mode adds, drops o
 the target locale already has: when the source gains a row, add its translation in that locale
 yourself, or empty the field in that locale and translate it again.
 
-Rows that line up are matched by position: `missing` fills an empty field of whichever target row
-sits at that index, and `all` re-translates its text. If a locale replaced a row while keeping the
-count, prefer `untranslated`, which only replaces text still holding the source copy.
+So a locale that has rows of its own (a page laid out differently per locale, its own menu) is
+never changed by a publish: `missing`, what auto-translate runs, fills a localized array or blocks
+field only when the target locale has no rows in it, and then copies and translates every source
+row. A field left empty in a row the target has can be the locale's choice, or belong to a different
+row that only sits at the same index, so `missing` doesn't fill it. To fill such fields (a field
+added to a block later), run `untranslated`.
 
-The review view counts as missing exactly the fields a job would fill, so a bulk action never
-re-queues a document no job can change.
+Rows that line up are matched by position: `untranslated` fills an empty field of whichever target
+row sits at that index and replaces text still holding the source copy; `all` also re-translates
+the rest of its text.
+
+The review view counts as missing exactly the fields an `untranslated` job (what the bulk fix runs)
+would fill, so a bulk action never re-queues a document no job can change.
 
 ## How it works under the hood
 

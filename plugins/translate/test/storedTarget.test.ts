@@ -90,29 +90,57 @@ describe('a target locale that was never saved', () => {
 })
 
 describe('rows the target locale already has', () => {
-  it('fills only the empty fields of rows that line up, and the review counts exactly those as missing', async () => {
+  it('missing mode leaves a localized blocks field the target has rows in alone; untranslated fills the empty fields of rows that line up', async () => {
     const page = await payload.create({
       collection: 'pages', locale: 'sk', context: { disableAutoTranslate: true },
       data: { ...source, layout: [{ blockType: 'hero', heading: 'Vitajte', note: 'Nová poznámka', dark: true }] }
     })
-    // the cs row predates the `note` field
+    // cs has its own layout: one row that lines up with the source and leaves `note` empty
     await payload.update({
       collection: 'pages', id: page.id, locale: 'cs', context: { disableAutoTranslate: true },
       data: { title: 'Úvod', layout: [{ blockType: 'hero', heading: 'Vítejte', dark: false }] }
     })
+    const stored = async () => (await payload.db.findOne<Record<string, any>>({ collection: 'pages', where: { id: { equals: page.id } }, locale: 'all' }))?.layout?.cs
 
     const req = await createLocalReq({ user: { ...user, collection: 'users' } as never }, payload)
     const before = await loadEntityLocaleReview({ req, entity: `pages:${page.id}`, locale: 'cs' })
-    // saving cs stored `cta`'s default with it, so `cta` is set; only the new row field is missing
+    // saving cs stored `cta`'s default with it, so `cta` is set; the empty row field is what `untranslated` fills
     expect(before.fields.filter((each) => each.state === 'missing').map((each) => each.path)).toEqual(['layout[0](hero).note'])
 
-    const cs = await translate(page.id)
+    const rows = await stored()
+    const cs = await translate(page.id, 'missing')
+    expect(cs.layout).toMatchObject([{ blockType: 'hero', heading: 'Vítejte', dark: false }])
+    expect(cs.layout[0].note ?? null).toBeNull()
+    // not even rewritten: same rows, same ids
+    expect(await stored()).toEqual(rows)
 
-    expect(cs.layout).toMatchObject([{ blockType: 'hero', heading: 'Vítejte', note: 'cs:Nová poznámka', dark: false }])
-    expect(cs.layout).toHaveLength(1)
+    const filled = await translate(page.id, 'untranslated')
+    expect(filled.layout).toMatchObject([{ blockType: 'hero', heading: 'Vítejte', note: 'cs:Nová poznámka', dark: false }])
+    expect(filled.layout).toHaveLength(1)
 
     const after = await loadEntityLocaleReview({ req, entity: `pages:${page.id}`, locale: 'cs' })
     expect(after.summary.missing).toBe(0)
+  })
+
+  it('missing mode copies and translates every row into a target that has none, and leaves them alone once the source changes', async () => {
+    const page = await payload.create({
+      collection: 'pages', locale: 'sk', context: { disableAutoTranslate: true },
+      data: { ...source, layout: [{ blockType: 'hero', heading: 'Vitajte', dark: true }, { blockType: 'hero', heading: 'Služby', note: 'Poznámka' }] }
+    })
+
+    const cs = await translate(page.id)
+    expect(cs.layout).toMatchObject([
+      { blockType: 'hero', heading: 'cs:Vitajte', dark: true },
+      { blockType: 'hero', heading: 'cs:Služby', note: 'cs:Poznámka' }
+    ])
+
+    // sk changes its blocks: cs keeps the rows it got
+    await payload.update({
+      collection: 'pages', id: page.id, locale: 'sk', context: { disableAutoTranslate: true },
+      data: { layout: [{ blockType: 'hero', heading: 'Nový úvod', note: 'Nová poznámka' }, { blockType: 'hero', heading: 'Služby', note: 'Iná' }] }
+    })
+    const again = await translate(page.id)
+    expect(again.layout).toEqual(cs.layout)
   })
 
   it('leaves rows that do not line up alone, and does not count them as missing', async () => {
