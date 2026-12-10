@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Slovak (`sk`) admin texts for every `plugin-seo` key. A test fails if `sk` (or `en`) lacks a
+  key, if any language has a key `en` doesn't, or if a translation drops a `{{placeholder}}`.
+
 ### Changed
 
 - **Breaking:** a blank (empty or whitespace-only) `openaiApiKey` passed in options now throws

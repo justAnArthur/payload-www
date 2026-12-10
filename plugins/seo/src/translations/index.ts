@@ -10,6 +10,7 @@ import { it } from './it'
 import { nb } from './nb'
 import { pl } from './pl'
 import { ru } from './ru'
+import { sk } from './sk'
 import { sv } from './sv'
 import { tr } from './tr'
 import { uk } from './uk'
@@ -25,6 +26,7 @@ export const translations = {
   nb,
   pl,
   ru,
+  sk,
   sv,
   tr,
   uk
