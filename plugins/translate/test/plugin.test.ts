@@ -116,7 +116,8 @@ describe('the host jobs config', () => {
 
 describe('loadJobsProgress', () => {
   const progressRequest = (config: Config, collections: Record<string, unknown>) => ({
-    payload: { config, collections, count: async () => ({ totalDocs: 2 }) }
+    // no job is stale: the find for stale jobs comes back empty
+    payload: { config, collections, count: async () => ({ totalDocs: 2 }), find: async () => ({ docs: [] }) }
   }) as never
 
   it('counts the translate jobs when they are registered', async () => {

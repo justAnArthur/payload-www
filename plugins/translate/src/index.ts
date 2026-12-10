@@ -49,6 +49,8 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
     if (pluginConfig.disabled || !config.localization || config.localization.locales.length < 2)
       return config
 
+    validateOptions(pluginConfig)
+
     const autoTranslate = pluginConfig.autoTranslate ?? true
     const review = pluginConfig.review ?? true
     // the afterChange hook queues the jobs, and the review view's bulk action and job progress read them
@@ -185,6 +187,12 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
 
 
 type JobsConfig = NonNullable<Config['jobs']>
+
+function validateOptions({ staleJobMinutes }: TranslatorConfig) {
+  if (staleJobMinutes !== undefined && !(Number.isFinite(staleJobMinutes) && staleJobMinutes > 0))
+    throw new Error(`translator: \`staleJobMinutes\` must be a positive number of minutes, got ${String(staleJobMinutes)}.`)
+
+}
 
 function keepFinishedJobs(deleteJobOnComplete: JobsConfig['deleteJobOnComplete']): false {
   if (deleteJobOnComplete === true)

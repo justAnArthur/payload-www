@@ -44,7 +44,8 @@ beforeAll(async () => {
     logger: { options: { level: 'silent' } }
   })
 
-  payload = await getPayload({ config, disableOnInit: false })
+  // its own key: other test files start their own Payload in the same process
+  payload = await getPayload({ config, disableOnInit: false, key: 'retry-restore' })
 })
 
 afterAll(async () => {

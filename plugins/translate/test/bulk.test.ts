@@ -24,7 +24,10 @@ describe('queueBulkTranslation', () => {
     const req = {
       payload: {
         config: { custom: { translator: { resolvers: [{ key: 'openai' }], globals: [] } } },
-        find: async () => ({ docs: [{ input: { collection: 'pages', id: 3, toLocales: ['cs'] } }] }),
+        // the first find looks for stale running jobs; none here
+        find: async ({ where }: any) => JSON.stringify(where).includes('"processing"')
+          ? { docs: [] }
+          : { docs: [{ input: { collection: 'pages', id: 3, toLocales: ['cs'] } }] },
         jobs: { queue: async (args: any) => queued.push(args.input) }
       }
     } as any
@@ -33,6 +36,42 @@ describe('queueBulkTranslation', () => {
 
     expect(result).toEqual({ queuedDocuments: 2, queuedLocales: 2, skippedPending: 1 })
     expect(queued.map((each) => [each.id, each.toLocales, each.mode])).toEqual([[2, ['sk'], 'untranslated'], [3, ['sk'], 'untranslated']])
+  })
+
+  it('cancels a stale running job before reading what is pending, so its locale is queued again', async () => {
+    const queued: any[] = []
+    const calls: string[] = []
+    const stuck = { id: 5, hasError: false, input: { collection: 'pages', id: 2, toLocales: ['sk'] } }
+    const req = {
+      payload: {
+        config: { custom: { translator: { resolvers: [{ key: 'openai' }], globals: [] } } },
+        logger: { warn: () => {} },
+        collections: {},
+        find: async ({ where }: any) => {
+          const query = JSON.stringify(where)
+          if (query.includes('"processing"')) {
+            calls.push('find stale')
+            return { docs: [stuck] }
+          }
+          if (query.includes('"in"')) return { docs: [stuck] }
+          calls.push('find pending')
+          return { docs: stuck.hasError ? [] : [stuck] }
+        },
+        jobs: {
+          cancel: async () => {
+            calls.push('cancel')
+            Object.assign(stuck, { hasError: true, error: { cancelled: true } })
+          },
+          queue: async (args: any) => queued.push(args.input)
+        }
+      }
+    } as any
+
+    const result = await queueBulkTranslation({ req, tab: 'pages', locale: 'sk', mode: 'missing' })
+
+    expect(calls).toEqual(['find stale', 'cancel', 'find pending'])
+    expect(result.skippedPending).toBe(0)
+    expect(queued.map((each) => [each.id, each.toLocales])).toEqual([[2, ['sk']], [3, ['sk']]])
   })
 
   it('fails naming the missing key when no resolver is configured', async () => {

@@ -87,6 +87,7 @@ export const myResolver: TranslateResolver = {
 | `autoTranslate` | `boolean`           | no       | Default `true`. Only controls the afterChange hook that translates a document when it is published in the default locale. Set `false` to stop translating on publish; the translate jobs stay registered while `review` is on, so bulk translation from the review view still works. |
 | `autoTranslateMode` | `'missing' \| 'untranslated' \| 'all'` | no | Default `'missing'`: a publish in the default locale fills empty fields in other locales and never changes a value the target already has, slugs included. `'untranslated'` also replaces text that still holds the source copy. `'all'` re-translates all text. See [What each mode changes](#what-each-mode-changes). |
 | `languageDetection` | `boolean`       | no       | Default `true`. The review view flags translated fields written in another locale's language, and `untranslated` mode re-translates them. |
+| `staleJobMinutes` | `number`          | no       | Default `15`. A translate job still marked running with no progress for this many minutes counts as dead (e.g. killed by a function timeout) and is cancelled, so its locales can be queued again. Set it above your job runner's longest run, e.g. the function's `maxDuration`. See [Stuck jobs](#stuck-jobs). |
 | `review`      | `boolean`             | no       | Default `true`. Adds the `/admin/translations` review view, its endpoints and the hidden `translation-status` collection (needs a migration on postgres). Also registers the translate jobs, see [Running the translate jobs](#running-the-translate-jobs). |
 | `disabled`    | `boolean`             | no       | Skip the plugin entirely (no overrides, no jobs). Useful in tests.    |
 | `_options.additionalTraverseRichText` | function | no | Hook to extend rich-text traversal — see below.             |
@@ -220,6 +221,34 @@ plugin does not run them and does not set `jobs.autoRun`. A host needs one of:
 
 Without either, jobs stay queued until an editor clicks *Run a batch now* in the review view, which
 runs three at a time in that request.
+
+### Stuck jobs
+
+A job whose run is killed before it finishes (a serverless function timeout, a crash, a deploy)
+stays marked `processing` for good. Payload's runner only picks jobs that are not processing, and
+Payload 3.x has no timeout for running jobs, so nothing would ever run or fail it, and the review
+view would keep counting it as pending and never queue its locales again.
+
+The translator cancels such jobs with Payload's own `payload.jobs.cancel`. A translate job counts
+as stuck when it is still processing and its row has not changed for `staleJobMinutes` (default
+15). A running job writes to its row when it starts and after each locale, so this is the time
+since its last progress. It happens whenever the review view loads its job counts, before a bulk
+action reads which locales are pending, and before *Run a batch now*. The cancelled job shows as
+failed, each of its locales gets the failure `stopped: the job made no progress for over N
+minutes …` in the review view, and the next bulk action or publish queues them again.
+
+A host that runs jobs from its own cron can do the same first:
+
+```ts
+import { cancelStaleTranslateJobs } from '@justanarthur/payload-plugin-translator/jobs'
+
+await cancelStaleTranslateJobs(req) // uses staleJobMinutes; or { olderThanMinutes: 20 }
+await payload.jobs.run({ req, limit: 50 })
+```
+
+Set `staleJobMinutes` above the longest a single locale can take on your runner: on Vercel, above
+the function's `maxDuration` (the default 15 minutes clears the 800-second maximum). On a
+long-running server translating very large documents, a locale can take longer; raise it there.
 
 ### The jobs config the translator sets
 

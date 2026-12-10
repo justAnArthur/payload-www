@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `staleJobMinutes` option and `cancelStaleTranslateJobs` (see Fixed).
+
 - Slovak (`sk`) admin texts for every resolver button, modal and message, so a Slovak admin
   shows "Preložiť pomocou AI", "Preložiť všetko" and "Preložiť iba prázdne polia" instead of
   raw keys such as `plugin-translator:resolver_openai_buttonLabel`. A test fails if any
@@ -68,6 +70,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - rows built for a target locale that had none were left in the source language in `missing` and
     `untranslated` mode: every text in them already equalled the source, so it counted as filled.
     They are translated now.
+- **A translate job killed mid-run blocked its locales for good.** A job whose function was killed
+  (a serverless timeout, a crash, a deploy) stayed `processing: true`. Payload only runs jobs that
+  are not processing, and has no timeout for running ones, while the review view counted it as
+  pending, so bulk never queued that document and locale again. A translate job still processing
+  with no progress for `staleJobMinutes` (new option, default 15) is now cancelled with Payload's
+  `payload.jobs.cancel`, and each of its locales records why in the review view. This runs when the
+  review view loads its job counts, before a bulk action and before *Run a batch now*; hosts that
+  run jobs from their own cron can call the new `cancelStaleTranslateJobs(req)` from
+  `@justanarthur/payload-plugin-translator/jobs` first.
+
 - **One locale failing no longer stops the others, and a slug clash is not retried.** A translate
   job covers several target locales, one after another. When one locale failed, the error ended
   the job, so the locales after it were never translated, and Payload retried the whole job

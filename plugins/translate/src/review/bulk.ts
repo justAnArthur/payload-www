@@ -1,5 +1,6 @@
 import { APIError, type CollectionSlug, type PayloadRequest, type Where } from 'payload'
 
+import { cancelStaleTranslateJobs } from '../jobs/cancelStaleTranslateJobs'
 import { TRANSLATE_WORKFLOW_SLUG } from '../jobs/constants'
 import type { TranslatorConfig } from '../types'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
@@ -18,9 +19,10 @@ const pendingWhere: Where = {
   ]
 }
 
-/** queued, running and recently failed translate workflows */
+/** queued, running and recently failed translate workflows; a stale running job is cancelled first, so it counts as failed */
 export const loadJobsProgress = async (req: PayloadRequest) => {
   assertTranslateJobs(req)
+  await cancelStaleTranslateJobs(req)
 
   const count = (where: Where) =>
     req.payload.count({ collection: JOBS_SLUG as never, where, overrideAccess: true, req }).then(({ totalDocs }) => totalDocs)
@@ -79,6 +81,8 @@ export const queueBulkTranslation = async ({ req, tab, locale, mode }: {
   const locales = locale ? [locale] : targetLocales
   const resolver = pluginConfig.resolvers[0]?.key
   if (!resolver) throw new APIError(NO_RESOLVER_MESSAGE, 400)
+  // a job killed mid-run stays `processing` and would block its locales from being queued again
+  await cancelStaleTranslateJobs(req)
   const pending = await loadPendingPairs(req)
 
   let queuedDocuments = 0
@@ -129,6 +133,7 @@ export const queueBulkTranslation = async ({ req, tab, locale, mode }: {
 
 /** runs a few queued translate workflows now instead of waiting for the job runner */
 export const runQueuedTranslations = async (req: PayloadRequest, limit = 3) => {
+  await cancelStaleTranslateJobs(req)
   await req.payload.jobs.run({
     limit,
     where: { workflowSlug: { equals: TRANSLATE_WORKFLOW_SLUG } },

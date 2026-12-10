@@ -33,6 +33,13 @@ export type TranslatorConfig = {
   /** flag translated fields written in another locale's language (default true) */
   languageDetection?: boolean,
 
+  /**
+   * minutes a running translate job may go without progress before it counts as dead and is
+   * cancelled (default 15). set it above your job runner's longest run, e.g. the function's
+   * `maxDuration` on serverless hosts
+   */
+  staleJobMinutes?: number,
+
   
   _options?: {
     
