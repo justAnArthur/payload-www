@@ -65,7 +65,7 @@ export const sk: GenericTranslationsObject = {
       'Oficiálne URL profilov na sociálnych sieťach (LinkedIn, Twitter, Facebook, Instagram, YouTube, …). V JSON-LD sa zobrazia ako Organization.sameAs, jeden riadok na profil.',
     siteOffersLabel: 'Ponuka produktu',
     siteOffersDescription:
-      'Jedna ponuka (Offer) pre JSON-LD Product. Camasys predvolene používa zástupnú ponuku „kontaktujte nás“ (cena 0, InStock); pre skutočné ceny ju upravte.',
+      'Jedna ponuka (Offer) pre JSON-LD Product. Pri cene „kontaktujte nás“ použite cenu 0 a InStock, inak zadajte skutočnú cenu.',
     siteOffersPriceLabel: 'Cena',
     siteOffersPriceDescription: 'Číselná cena ako text (napr. „0“ alebo „99.00“). Pre „kontaktujte obchod“ alebo bezplatný SaaS použite „0“.',
     siteOffersCurrencyLabel: 'Mena',

@@ -65,7 +65,7 @@ export const en: GenericTranslationsObject = {
       'Canonical social profile URLs (LinkedIn, Twitter, Facebook, Instagram, YouTube, …). Surfaces as Organization.sameAs in JSON-LD — one row per profile.',
     siteOffersLabel: 'Product offer',
     siteOffersDescription:
-      'Single Offer description for Product JSON-LD. Camasys uses a "contact us" placeholder by default (price 0, InStock); operators should edit for real pricing.',
+      'Single Offer for Product JSON-LD. For "contact us" pricing, use price 0 and InStock; otherwise enter the real price.',
     siteOffersPriceLabel: 'Price',
     siteOffersPriceDescription: 'Numeric price as a string (e.g. "0" or "99.00"). Use "0" for contact-sales / free SaaS placeholders.',
     siteOffersCurrencyLabel: 'Currency',

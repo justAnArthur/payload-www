@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The site metadata global's offer description and its LinkedIn example no longer name a
+  specific client; the text is generic.
+
+### Changed
+
 - **Breaking:** a blank (empty or whitespace-only) `openaiApiKey` passed in options now throws
   when the config is built. It used to turn on the AI Generate button with an empty key, which
   failed only when an editor clicked it. Leave the option out to read `OPENAI_API_KEY` instead.
