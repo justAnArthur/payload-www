@@ -39,30 +39,36 @@ export type CreateCollectionPageExportsArgs<S extends string = 'pages'> = {
 export type CreateCollectionPageExportsDeps<S extends string> = {
   getServerSideURL: () => string
   pagePathPrefix?: PagePathPrefix
-
-  /** Rendered while the document streams. Defaults to nothing. Only used with `suspense: true`. */
-  fallback?: ReactNode
-
-  /**
-   * Wraps the document in a `<Suspense>` boundary so the layout streams first. Default `false`:
-   * the document renders inline, in document order.
-   *
-   * A boundary also moves the document out of place when it has already finished. React's server
-   * renderer outlines a completed boundary once it would push the flushed HTML past its
-   * `progressiveChunkSize` (12800 bytes, which Next does not change), so any real page over about
-   * 12.8 KB is written as an empty `<template id="B:0">` in the shell, with the content after the
-   * layout's footer in `<div hidden id="S:0">`, swapped in by an inline script. This happens to
-   * prerendered and cached pages too. Clients that don't run JS (crawlers, AI agents, validators)
-   * then see an empty `<main>` and the page's `<h1>` after the footer. A boundary that resolves
-   * after the shell has flushed lands at the end of the HTML for the same reason.
-   *
-   * Pass `true` when the documents read request-time data (cookies, headers, uncached fetches)
-   * and the layout should stream ahead of them behind `fallback`. Without a boundary, request-time
-   * data inside a document blocks the whole route until it resolves (and, under
-   * `cacheComponents`, needs a `<Suspense>` of its own inside the block that reads it).
-   */
-  suspense?: boolean
-}
+} & (
+  | {
+    /**
+     * Wraps the document in a `<Suspense>` boundary so the layout streams ahead of it, behind
+     * `fallback`. Use it when the documents read request-time data (cookies, headers, uncached
+     * fetches); without a boundary, that data blocks the whole route until it resolves (and,
+     * under `cacheComponents`, needs a `<Suspense>` of its own inside the block that reads it).
+     *
+     * A boundary moves the document even when it has already finished. React's server renderer
+     * counts the HTML it has flushed, starting with the shell (the layout around the page), and
+     * outlines a completed boundary over 500 bytes once that count plus the boundary passes
+     * `progressiveChunkSize` (12800 bytes, which Next does not change). A large document, or a
+     * heavy layout with a small one, is then written as an empty `<template id="B:0">` in the
+     * shell, with its content after the layout's footer in `<div hidden id="S:0">`, swapped in by
+     * an inline script. This happens to prerendered and cached pages too, so clients that don't
+     * run JS (crawlers, AI agents, validators) see an empty `<main>` and the `<h1>` after the
+     * footer. A boundary that resolves after the shell has flushed lands at the end for the same
+     * reason.
+     */
+    suspense: true
+    /** Rendered while the document streams. Defaults to nothing. */
+    fallback?: ReactNode
+  }
+  | {
+    /** Default: the document renders inline, in document order, with no `<Suspense>` boundary. */
+    suspense?: false
+    /** Only with `suspense: true`: without a boundary nothing would show it. */
+    fallback?: never
+  }
+)
 
 export type CollectionDocEntry = {
   doc: Record<string, any>

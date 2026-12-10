@@ -6,19 +6,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `createCollectionPageExports` now defaults `suspense` to `false` and renders the document
+  inline, without a `<Suspense>` boundary. Before, React's server renderer moved even a
+  *finished* document out of place: it counts the HTML already flushed, starting with the shell
+  (the layout), and outlines a completed boundary over 500 bytes once that count plus the
+  boundary passes `progressiveChunkSize` (12800 bytes, which Next does not change). A large
+  document, or a heavy layout with a small one, was sent as an empty `<template id="B:0">` in the
+  shell, with its content after the layout's footer in `<div hidden id="S:0">`, swapped in by an
+  inline script. This applied to prerendered and cached pages too, so crawlers, AI agents and
+  validators that don't run JS saw an empty `<main>` and the page's `<h1>` after the footer.
+
+  What to do when upgrading:
+  - **Documents that read request-time data** (cookies, headers, uncached fetches) and should
+    stream behind a fallback: pass `suspense: true`. Without a boundary that data blocks the
+    route until it resolves, and under `cacheComponents` the build fails for a route that reads
+    it outside a `<Suspense>` (unless the route sets `instant = false`).
+  - **`fallback` now needs `suspense: true`.** `CreateCollectionPageExportsDeps` is a union, so
+    passing `fallback` without `suspense: true` is a type error instead of being silently
+    ignored. Drop `fallback`, or pass `suspense: true` with it. acadsys-www passes
+    `fallback: pageFallback` without `suspense` in `src/app/(frontend)/[locale]/[[...slug]]/page.tsx`
+    and `src/app/(frontend)/[locale]/posts/[...slug]/page.tsx`, and must change when it upgrades.
+  - Hosts that already pass `suspense: false` (uteg-www, infinity-forwarding-www) need no change.
+    camasys-web uses the default and gets inline pages.
+
 ### Changed
 
-- **Behaviour change:** `createCollectionPageExports` now defaults `suspense` to `false` and
-  renders the document inline, without a `<Suspense>` boundary. React's server renderer
-  outlines even a *finished* boundary once it would push the flushed HTML past its
-  `progressiveChunkSize` (12800 bytes, which Next does not change). So any page over about
-  12.8 KB, prerendered and cached pages included, was sent as an empty `<template id="B:0">` in
-  the shell, with its content after the layout's footer in `<div hidden id="S:0">`, swapped in by
-  an inline script. Crawlers, AI agents and validators that don't run JS saw an empty `<main>`
-  and the page's `<h1>` after the footer. **Consumers relying on the streaming boundary** (documents
-  that read request-time data and should stream behind `fallback`) **must now pass
-  `suspense: true`**. Without a boundary, request-time data inside a document blocks the route
-  until it resolves. Hosts that already pass `suspense: false` need no change.
 - **Migration needed** after upgrading `@justanarthur/payload-plugin-translator` to 5.0.0, for
   hosts that pass
   `defaultPluginsConfigs.translator` with `autoTranslate: false` to `createWWWConfig` and keep
