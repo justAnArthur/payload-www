@@ -6,6 +6,7 @@ import { ImageField } from './ImageField'
 import { KeywordsField } from './KeywordsField'
 import { SocialField } from './SocialField'
 import { TitleField } from './TitleField'
+import { seoText } from '../translations/text'
 
 export type MetaFieldOptions = {
 
@@ -39,7 +40,7 @@ export const MetaField = (options: MetaFieldOptions = {}): GroupField => {
     tabs: [
       {
         name: 'content',
-        label: 'Content',
+        label: seoText('tabContent'),
         fields: [
           TitleField({ localized }) as unknown as Field,
           DescriptionField({ localized }) as unknown as Field,
@@ -49,7 +50,7 @@ export const MetaField = (options: MetaFieldOptions = {}): GroupField => {
       },
       {
         name: 'social',
-        label: 'Social',
+        label: seoText('tabSocial'),
         fields: [SocialField({ relationTo, localized }) as unknown as Field]
       }
     ]
@@ -61,7 +62,7 @@ export const MetaField = (options: MetaFieldOptions = {}): GroupField => {
   if (!hidePreview) {
     tabs.tabs.push({
       name: 'preview',
-      label: 'Preview',
+      label: seoText('tabPreview'),
       fields: [
         {
           type: 'ui',
@@ -100,9 +101,9 @@ export const MetaField = (options: MetaFieldOptions = {}): GroupField => {
   return {
     name: 'meta',
     type: 'group',
-    label: 'SEO',
+    label: seoText('metaGroupLabel'),
     admin: {
-      description: 'Search engine and social share metadata for this entity.'
+      description: seoText('metaGroupDescription')
     },
     fields: [generateUi, tabs as unknown as Field],
     interfaceName

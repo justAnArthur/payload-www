@@ -1,5 +1,7 @@
 import type { Access, Field, GlobalConfig } from 'payload'
 
+import { seoText, seoTextByLanguage } from '../translations/text'
+
 
 export type CreateLlmsGlobalOptions = {
 
@@ -39,80 +41,79 @@ export const createLlmsGlobal = (
 
   const collectionField: Field = collections?.length
     ? { name: 'collection', type: 'select', required: true, options: collections.map(value => ({ label: value, value })) }
-    : { name: 'collection', type: 'text', required: true, admin: { description: 'Collection slug, e.g. "pages".' } }
+    : { name: 'collection', type: 'text', required: true, admin: { description: seoText('llmsCollectionDescription') } }
 
   return {
     slug,
     label: 'llms.txt',
     access: { read: isAdminUser, update: isAdminUser, ...access },
     admin: {
-      description:
-        'What AI assistants read at /llms.txt and /llms-full.txt (https://llmstxt.org). Empty fields fall back to the defaults set in code.'
+      description: seoTextByLanguage('llmsDescription')
     },
     fields: [
       {
         name: 'siteName',
         type: 'text',
         localized: true,
-        label: 'Site name',
-        admin: { description: 'The "# heading". Defaults to the site name in Site metadata.' }
+        label: seoText('siteNameLabel'),
+        admin: { description: seoText('llmsSiteNameDescription') }
       },
       {
         name: 'summary',
         type: 'textarea',
         localized: true,
-        label: 'Summary',
-        admin: { description: 'The "> summary" line: one or two sentences on what the site offers and for whom.' }
+        label: seoText('llmsSummaryLabel'),
+        admin: { description: seoText('llmsSummaryDescription') }
       },
       {
         name: 'details',
         type: 'textarea',
         localized: true,
-        label: 'Details',
-        admin: { description: 'Optional markdown printed between the summary and the page lists.' }
+        label: seoText('llmsDetailsLabel'),
+        admin: { description: seoText('llmsDetailsDescription') }
       },
       {
         name: 'showLocales',
         type: 'checkbox',
-        label: 'List available languages',
-        admin: { description: 'Print the served locales under the summary. Unset keeps the code default.' }
+        label: seoText('llmsShowLocalesLabel'),
+        admin: { description: seoText('llmsShowLocalesDescription') }
       },
       {
         name: 'collections',
         type: 'array',
-        label: 'Sections',
-        admin: { description: 'Rename or hide the section a collection is listed under.' },
+        label: seoText('llmsCollectionsLabel'),
+        admin: { description: seoText('llmsCollectionsDescription') },
         fields: [
           collectionField,
-          { name: 'title', type: 'text', localized: true, label: 'Section title' },
-          { name: 'exclude', type: 'checkbox', label: 'Leave this collection out' }
+          { name: 'title', type: 'text', localized: true, label: seoText('llmsSectionTitleLabel') },
+          { name: 'exclude', type: 'checkbox', label: seoText('llmsExcludeCollectionLabel') }
         ]
       },
       {
         name: 'pathSections',
         type: 'array',
-        label: 'Sections by path',
+        label: seoText('llmsPathSectionsLabel'),
         admin: {
-          description: 'Group pages by URL path instead of collection, e.g. /products → "Products". Listed first, in this order; replaces the list set in code.'
+          description: seoText('llmsPathSectionsDescription')
         },
         fields: [
-          { name: 'path', type: 'text', required: true, admin: { description: 'Path without the locale prefix, e.g. /products.' } },
-          { name: 'title', type: 'text', required: true, localized: true, label: 'Section title' }
+          { name: 'path', type: 'text', required: true, admin: { description: seoText('llmsPathDescription') } },
+          { name: 'title', type: 'text', required: true, localized: true, label: seoText('llmsSectionTitleLabel') }
         ]
       },
       {
         name: 'exclude',
         type: 'array',
-        label: 'Excluded pages',
-        admin: { description: 'Pages to leave out, by document id, slug, path (/pricing) or full URL.' },
+        label: seoText('llmsExcludeLabel'),
+        admin: { description: seoText('llmsExcludeDescription') },
         fields: [{ name: 'value', type: 'text', required: true }]
       },
       {
         name: 'extra',
         type: 'textarea',
         localized: true,
-        label: 'Extra section',
-        admin: { description: 'Markdown appended at the end, e.g. "## Optional" with further links.' }
+        label: seoText('llmsExtraLabel'),
+        admin: { description: seoText('llmsExtraDescription') }
       }
     ],
     interfaceName: interfaceName ?? 'LlmsSettings'

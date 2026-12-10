@@ -1,4 +1,5 @@
-import type { GroupField, SelectField, TextField, UploadField } from 'payload'
+import type { GroupField, LabelFunction, SelectField, TextField, UploadField } from 'payload'
+import { seoText } from '../translations/text'
 
 export type SocialFieldOptions = {
   
@@ -7,22 +8,22 @@ export type SocialFieldOptions = {
   readonly localized?: boolean
 }
 
-type Option = { label: string; value: string }
+type Option = { label: LabelFunction; value: string }
 
 const OG_TYPES: Option[] = [
-  { label: 'Website', value: 'website' },
-  { label: 'Article', value: 'article' },
-  { label: 'Profile', value: 'profile' },
-  { label: 'Book', value: 'book' },
-  { label: 'Music', value: 'music' },
-  { label: 'Video', value: 'video' }
+  { label: seoText('ogTypeWebsite'), value: 'website' },
+  { label: seoText('ogTypeArticle'), value: 'article' },
+  { label: seoText('ogTypeProfile'), value: 'profile' },
+  { label: seoText('ogTypeBook'), value: 'book' },
+  { label: seoText('ogTypeMusic'), value: 'music' },
+  { label: seoText('ogTypeVideo'), value: 'video' }
 ]
 
 const TWITTER_CARDS: Option[] = [
-  { label: 'Summary', value: 'summary' },
-  { label: 'Summary with large image', value: 'summary_large_image' },
-  { label: 'App', value: 'app' },
-  { label: 'Player', value: 'player' }
+  { label: seoText('twitterCardSummary'), value: 'summary' },
+  { label: seoText('twitterCardSummaryLargeImage'), value: 'summary_large_image' },
+  { label: seoText('twitterCardApp'), value: 'app' },
+  { label: seoText('twitterCardPlayer'), value: 'player' }
 ]
 
 const ogImage = (relationTo?: string, localized?: boolean): UploadField | TextField =>
@@ -31,14 +32,14 @@ const ogImage = (relationTo?: string, localized?: boolean): UploadField | TextFi
       name: 'ogImage',
       type: 'upload',
       relationTo,
-      label: 'OG image',
+      label: seoText('ogImageLabel'),
       localized
     } as unknown as UploadField)
     : ({
       name: 'ogImage',
       type: 'text',
-      label: 'OG image URL',
-      admin: { description: 'Public URL of the Open Graph image.' },
+      label: seoText('ogImageUrlLabel'),
+      admin: { description: seoText('ogImageUrlDescription') },
       localized
     } as unknown as TextField)
 
@@ -48,14 +49,14 @@ const twitterImage = (relationTo?: string, localized?: boolean): UploadField | T
       name: 'twitterImage',
       type: 'upload',
       relationTo,
-      label: 'Twitter image',
+      label: seoText('twitterImageLabel'),
       localized
     } as unknown as UploadField)
     : ({
       name: 'twitterImage',
       type: 'text',
-      label: 'Twitter image URL',
-      admin: { description: 'Public URL of the Twitter card image.' },
+      label: seoText('twitterImageUrlLabel'),
+      admin: { description: seoText('twitterImageUrlDescription') },
       localized
     } as unknown as TextField)
 
@@ -66,33 +67,32 @@ export const SocialField = (options: SocialFieldOptions = {}): GroupField => {
   return {
     name: 'social',
     type: 'group',
-    label: 'Social',
+    label: seoText('socialLabel'),
     admin: {
-      description:
-        'Open Graph and Twitter Card metadata. Falls back to the core fields when empty.'
+      description: seoText('socialDescription')
     },
     fields: [
       
       {
         name: 'ogTitle',
         type: 'text',
-        label: 'OG title',
-        admin: { description: 'Open Graph title. ~40–90 chars.' },
+        label: seoText('ogTitleLabel'),
+        admin: { description: seoText('ogTitleDescription') },
         localized
       } as unknown as TextField,
       {
         name: 'ogDescription',
         type: 'textarea',
-        label: 'OG description',
-        admin: { description: 'Open Graph description. ~100–200 chars.' },
+        label: seoText('ogDescriptionLabel'),
+        admin: { description: seoText('ogDescriptionDescription') },
         localized
       } as unknown as TextField,
       ogImage(relationTo, localized),
       {
         name: 'ogType',
         type: 'select',
-        label: 'OG type',
-        admin: { description: 'Open Graph object type — usually "website" or "article".' },
+        label: seoText('ogTypeLabel'),
+        admin: { description: seoText('ogTypeDescription') },
         options: OG_TYPES,
         defaultValue: 'website'
       } as unknown as SelectField,
@@ -100,21 +100,21 @@ export const SocialField = (options: SocialFieldOptions = {}): GroupField => {
       {
         name: 'twitterCard',
         type: 'select',
-        label: 'Twitter card',
+        label: seoText('twitterCardLabel'),
         options: TWITTER_CARDS,
         defaultValue: 'summary_large_image'
       } as unknown as SelectField,
       {
         name: 'twitterTitle',
         type: 'text',
-        label: 'Twitter title',
-        admin: { description: 'Falls back to OG title, then meta title.' },
+        label: seoText('twitterTitleLabel'),
+        admin: { description: seoText('twitterTitleDescription') },
         localized
       } as unknown as TextField,
       {
         name: 'twitterDescription',
         type: 'textarea',
-        label: 'Twitter description',
+        label: seoText('twitterDescriptionLabel'),
         localized
       } as unknown as TextField,
       twitterImage(relationTo, localized)

@@ -1,12 +1,13 @@
 'use client'
 
 import type { FieldType, Options } from '@payloadcms/ui'
-import { FieldLabel, TextInput, useField } from '@payloadcms/ui'
+import { FieldLabel, TextInput, useField, useTranslation } from '@payloadcms/ui'
 import type { TextFieldClientProps } from 'payload'
 import React from 'react'
 
 import './index.scss'
 import { defaults } from '../defaults'
+import type { PluginSEOTranslationKeys, PluginSEOTranslations } from '../translations'
 import { LengthIndicator } from '../ui/LengthIndicator'
 
 const { maxLength: maxLengthDefault, minLength: minLengthDefault } = defaults.title
@@ -24,6 +25,7 @@ export const TitleFieldComponent: React.FC<TitleFieldComponentProps> = ({
                                                                           path,
                                                                           readOnly
                                                                         }) => {
+  const { t } = useTranslation<PluginSEOTranslations, PluginSEOTranslationKeys>()
   const field: FieldType<string> = useField({ path } as Options)
   const { errorMessage, setValue, showError, value } = field
   const minLength = minLengthFromProps ?? minLengthDefault
@@ -35,13 +37,13 @@ export const TitleFieldComponent: React.FC<TitleFieldComponentProps> = ({
         <FieldLabel label={label} path={path} required={required}/>
       </div>
       <div style={{ color: '#9A9A9A', marginBottom: '5px' }}>
-        {`This should be between ${minLength} and ${maxLength} characters. For help in writing quality meta titles, see `}
+        {t('plugin-seo:lengthTipTitle', { maxLength, minLength })}
         <a
           href="https://developers.google.com/search/docs/advanced/appearance/title-link#page-titles"
           rel="noopener noreferrer"
           target="_blank"
         >
-          best practices
+          {t('plugin-seo:bestPractices')}
         </a>
         .
       </div>

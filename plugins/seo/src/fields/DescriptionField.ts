@@ -1,4 +1,5 @@
 import type { TextareaField } from 'payload'
+import { seoText } from '../translations/text'
 
 export type DescriptionFieldOptions = {
   readonly localized?: boolean
@@ -11,9 +12,9 @@ export const DescriptionField = (options: DescriptionFieldOptions = {}): Textare
   return {
     name: 'description',
     type: 'textarea',
-    label: 'Description',
+    label: seoText('metaDescriptionLabel'),
     admin: {
-      description: 'Shown under the title in search results. Target 100–150 characters.',
+      description: seoText('metaDescriptionDescription'),
       components: {
         Field: {
           clientProps: {

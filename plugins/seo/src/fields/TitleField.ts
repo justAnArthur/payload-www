@@ -1,4 +1,5 @@
 import type { TextField } from 'payload'
+import { seoText } from '../translations/text'
 
 export type TitleFieldOptions = {
   readonly localized?: boolean
@@ -11,9 +12,9 @@ export const TitleField = (options: TitleFieldOptions = {}): TextField => {
   return {
     name: 'title',
     type: 'text',
-    label: 'Title',
+    label: seoText('metaTitleLabel'),
     admin: {
-      description: 'Shown in search results and the browser tab. Target 50–60 characters.',
+      description: seoText('metaTitleDescription'),
       components: {
         Field: {
           clientProps: {

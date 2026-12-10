@@ -1,4 +1,5 @@
 import type { Field, TextField, UploadField } from 'payload'
+import { seoText } from '../translations/text'
 
 export type ImageFieldOptions = {
   
@@ -15,9 +16,9 @@ export const ImageField = (options: ImageFieldOptions = {}): Field => {
       name: 'image',
       type: 'upload',
       relationTo,
-      label: 'Image',
+      label: seoText('metaImageLabel'),
       admin: {
-        description: 'Social share / SERP thumbnail.'
+        description: seoText('metaImageDescription')
       },
       localized
     } as unknown as UploadField
@@ -26,9 +27,9 @@ export const ImageField = (options: ImageFieldOptions = {}): Field => {
   return {
     name: 'image',
     type: 'text',
-    label: 'Image URL',
+    label: seoText('metaImageUrlLabel'),
     admin: {
-      description: 'Public URL of the social share / SERP image.'
+      description: seoText('metaImageUrlDescription')
     },
     localized
   } as unknown as TextField

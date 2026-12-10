@@ -1,5 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
+import { seoText, seoTextByLanguage } from '../translations/text'
+
 
 export type CreateMetadataGlobalOptions = {
 
@@ -25,43 +27,42 @@ export const createMetadataGlobal = (
   return {
     slug,
     admin: {
-      description:
-        'Site-wide SEO defaults — grouped by JSON-LD schema role. Locale comes from next-intl routing; per-doc fields override these. Drives Organization / WebSite / Product JSON-LD on every page.'
+      description: seoTextByLanguage('metadataGroupDescription')
     },
-    label: 'Site metadata',
+    label: seoText('metadataGroupLabel'),
     fields: [
       {
         name: 'shared',
         type: 'group',
-        label: 'Shared (Organization + WebSite + Product)',
+        label: seoText('sharedGroupLabel'),
         admin: {
-          description: 'Fields reused across all 3 JSON-LD schemas. Name drives Organization.name, WebSite.name, Product.name and Product.brand.name; logo drives Organization.logo and Product.image.'
+          description: seoText('sharedGroupDescription')
         },
         fields: [
           {
             name: 'name',
             type: 'text',
             localized: true,
-            label: 'Site name',
+            label: seoText('siteNameLabel'),
             admin: {
-              description: 'Brand name as it should appear in OG shares. Drives Organization.name, WebSite.name, Product.name and Product.brand.name in JSON-LD.'
+              description: seoText('siteNameDescription')
             }
           },
           {
             name: 'description',
             type: 'textarea',
             localized: true,
-            label: 'Site description',
+            label: seoText('siteDescriptionLabel'),
             admin: {
-              description: 'One-paragraph description of the product. Drives Organization.description, WebSite.description, and Product.description in JSON-LD. ~150-200 chars.'
+              description: seoText('siteDescriptionDescription')
             }
           },
           {
             name: 'logo',
             type: 'text',
-            label: 'Logo URL',
+            label: seoText('siteLogoLabel'),
             admin: {
-              description: 'Absolute URL of the brand logo (PNG/SVG). Drives Organization.logo and Product.image in JSON-LD.'
+              description: seoText('siteLogoDescription')
             }
           }
         ]
@@ -69,17 +70,17 @@ export const createMetadataGlobal = (
       {
         name: 'organization',
         type: 'group',
-        label: 'Organization',
+        label: seoText('organizationGroupLabel'),
         admin: {
-          description: 'Fields unique to the Organization JSON-LD schema.'
+          description: seoText('organizationGroupDescription')
         },
         fields: [
           {
             name: 'sameAs',
             type: 'array',
-            label: 'Social profile URLs',
+            label: seoText('siteSameAsLabel'),
             admin: {
-              description: 'Canonical social profile URLs (LinkedIn, Twitter, Facebook, Instagram, YouTube, …). Surfaces as Organization.sameAs in JSON-LD — one row per profile.'
+              description: seoText('siteSameAsDescription')
             },
             fields: [
               {
@@ -87,7 +88,7 @@ export const createMetadataGlobal = (
                 type: 'text',
                 required: true,
                 admin: {
-                  description: 'Absolute URL, e.g. https://www.linkedin.com/company/your-company'
+                  description: seoText('siteSameAsValueDescription')
                 }
               }
             ]
@@ -97,51 +98,51 @@ export const createMetadataGlobal = (
       {
         name: 'product',
         type: 'group',
-        label: 'Product',
+        label: seoText('productGroupLabel'),
         admin: {
-          description: 'Fields unique to the Product JSON-LD schema.'
+          description: seoText('productGroupDescription')
         },
         fields: [
           {
             name: 'offers',
             type: 'group',
-            label: 'Product offer',
+            label: seoText('siteOffersLabel'),
             admin: {
-              description: 'Single Offer for Product JSON-LD. For "contact us" pricing, use price 0 and InStock; otherwise enter the real price.'
+              description: seoText('siteOffersDescription')
             },
             fields: [
               {
                 name: 'price',
                 type: 'text',
-                label: 'Price',
+                label: seoText('siteOffersPriceLabel'),
                 admin: {
-                  description: 'Numeric price as a string (e.g. "0" or "99.00"). Use "0" for contact-sales / free SaaS placeholders.'
+                  description: seoText('siteOffersPriceDescription')
                 }
               },
               {
                 name: 'priceCurrency',
                 type: 'text',
-                label: 'Currency',
+                label: seoText('siteOffersCurrencyLabel'),
                 admin: {
-                  description: 'ISO 4217 currency code, e.g. "EUR".'
+                  description: seoText('siteOffersCurrencyDescription')
                 }
               },
               {
                 name: 'availability',
                 type: 'select',
-                label: 'Availability',
+                label: seoText('siteOffersAvailabilityLabel'),
                 defaultValue: 'https://schema.org/InStock',
                 options: [
-                  { label: 'In stock', value: 'https://schema.org/InStock' },
-                  { label: 'Out of stock', value: 'https://schema.org/OutOfStock' },
-                  { label: 'Pre-order', value: 'https://schema.org/PreOrder' },
-                  { label: 'Discontinued', value: 'https://schema.org/Discontinued' },
-                  { label: 'Limited availability', value: 'https://schema.org/LimitedAvailability' },
-                  { label: 'Sold out', value: 'https://schema.org/SoldOut' },
-                  { label: 'Back order', value: 'https://schema.org/BackOrder' }
+                  { label: seoText('availabilityInStock'), value: 'https://schema.org/InStock' },
+                  { label: seoText('availabilityOutOfStock'), value: 'https://schema.org/OutOfStock' },
+                  { label: seoText('availabilityPreOrder'), value: 'https://schema.org/PreOrder' },
+                  { label: seoText('availabilityDiscontinued'), value: 'https://schema.org/Discontinued' },
+                  { label: seoText('availabilityLimitedAvailability'), value: 'https://schema.org/LimitedAvailability' },
+                  { label: seoText('availabilitySoldOut'), value: 'https://schema.org/SoldOut' },
+                  { label: seoText('availabilityBackOrder'), value: 'https://schema.org/BackOrder' }
                 ],
                 admin: {
-                  description: 'schema.org availability URL. Most B2B SaaS should use InStock + price 0 for "contact us" pricing.'
+                  description: seoText('siteOffersAvailabilityDescription')
                 }
               }
             ]
@@ -151,34 +152,34 @@ export const createMetadataGlobal = (
       {
         name: 'twitterSite',
         type: 'text',
-        label: 'Twitter site',
+        label: seoText('twitterSiteLabel'),
         admin: {
-          description: 'Site @handle, e.g. "@yourbrand". Surfaces as twitter:site.'
+          description: seoText('twitterSiteDescription')
         }
       },
       {
         name: 'twitterCreator',
         type: 'text',
-        label: 'Twitter creator',
+        label: seoText('twitterCreatorLabel'),
         admin: {
-          description: 'Default author @handle. Surfaces as twitter:creator.'
+          description: seoText('twitterCreatorDescription')
         }
       },
       {
         name: 'defaultOgImage',
         type: 'text',
-        label: 'Default Open Graph image',
+        label: seoText('defaultOgImageLabel'),
         admin: {
-          description: 'Absolute URL of the default og:image / twitter:image (1200x630 recommended). Used as fallback when per-page meta fields have no image set.'
+          description: seoText('defaultOgImageDescription')
         }
       },
       {
         name: 'keywords',
         type: 'text',
         localized: true,
-        label: 'Default keywords',
+        label: seoText('defaultKeywordsLabel'),
         admin: {
-          description: 'Comma-separated keywords used as <meta name="keywords"> when a page does not set its own. Drives global SEO keyword tag across the site.'
+          description: seoText('defaultKeywordsDescription')
         }
       }
     ],
