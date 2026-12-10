@@ -19,10 +19,9 @@ const pendingWhere: Where = {
   ]
 }
 
-/** queued, running and recently failed translate workflows; a stale running job is cancelled first, so it counts as failed */
+/** queued, running and recently failed translate workflows; read-only, the view loads it on every GET */
 export const loadJobsProgress = async (req: PayloadRequest) => {
   assertTranslateJobs(req)
-  await cancelStaleTranslateJobs(req)
 
   const count = (where: Where) =>
     req.payload.count({ collection: JOBS_SLUG as never, where, overrideAccess: true, req }).then(({ totalDocs }) => totalDocs)

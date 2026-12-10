@@ -25,21 +25,32 @@ export const upsertTranslationStatus = async (
 ) => {
   if (!req.payload.collections[TRANSLATION_STATUS_SLUG as never]) return
 
-  const existing = await req.payload.find({
-    collection: TRANSLATION_STATUS_SLUG as never,
-    where: { and: [{ entity: { equals: entity } }, { locale: { equals: locale } }] },
-    limit: 1,
-    depth: 0,
-    overrideAccess: true,
-    req
-  })
+  const findRow = async () => {
+    const { docs } = await req.payload.find({
+      collection: TRANSLATION_STATUS_SLUG as never,
+      where: { and: [{ entity: { equals: entity } }, { locale: { equals: locale } }] },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+      req
+    })
+    return docs[0] as { id: number | string } | undefined
+  }
 
-  const row = existing.docs[0] as { id: number | string } | undefined
+  const update = (row: { id: number | string }) =>
+    req.payload.update({ collection: TRANSLATION_STATUS_SLUG as never, id: row.id, data, overrideAccess: true, req })
 
-  if (row)
-    await req.payload.update({ collection: TRANSLATION_STATUS_SLUG as never, id: row.id, data, overrideAccess: true, req })
-  else
+  const row = await findRow()
+  if (row) return void await update(row)
+
+  try {
     await req.payload.create({ collection: TRANSLATION_STATUS_SLUG as never, data: { entity, locale, ...data } as never, overrideAccess: true, req })
+  } catch (error) {
+    // another writer created the row first and the unique (entity, locale) index refused this one
+    const created = await findRow()
+    if (!created) throw error
+    await update(created)
+  }
 }
 
 /** stores the source fingerprint a locale was translated or reviewed against */

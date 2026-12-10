@@ -7,6 +7,7 @@ import type {
   GlobalConfig,
   GlobalSlug,
   Payload,
+  PayloadRequest,
   Plugin,
   TaskConfig,
   WorkflowConfig
@@ -18,6 +19,7 @@ import { translations } from './i18n-translations'
 import { createAutoTranslateCollectionHook } from './jobs/createAutoTranslateCollectionHook'
 import { createAutoTranslateGlobalHook } from './jobs/createAutoTranslateGlobalHook'
 import { createTranslateTask } from './jobs/createTranslateTask'
+import { cancelStaleTranslateJobs } from './jobs/cancelStaleTranslateJobs'
 import { createTranslateWorkflow } from './jobs/createTranslateWorkflow'
 import { createTranslationStatusCollection } from './review/collection'
 import { REVIEW_VIEW_PATH } from './review/constants'
@@ -234,9 +236,37 @@ function keepFinishedJobs(deleteJobOnComplete: JobsConfig['deleteJobOnComplete']
  */
 function showJobsCollection(hostOverrides: JobsConfig['jobsCollectionOverrides']): NonNullable<JobsConfig['jobsCollectionOverrides']> {
   return ({ defaultJobsCollection }) => {
-    const shown = { ...defaultJobsCollection, admin: { ...defaultJobsCollection.admin, hidden: false } }
+    const shown = {
+      ...defaultJobsCollection,
+      admin: { ...defaultJobsCollection.admin, hidden: false },
+      endpoints: recoverStaleJobsOnRun(defaultJobsCollection.endpoints)
+    }
     return hostOverrides ? hostOverrides({ defaultJobsCollection: shown }) : shown
   }
+}
+
+/**
+ * Payload has no hook before jobs run, so the translator wraps the jobs collection's own run
+ * endpoint (`GET /api/payload-jobs/run`, what a Vercel cron calls): a caller allowed to run jobs
+ * first cancels the translate jobs a killed run left processing, then Payload runs the queue as
+ * before. without it only an editor's bulk action would ever free them
+ */
+function recoverStaleJobsOnRun(endpoints: CollectionConfig['endpoints']): CollectionConfig['endpoints'] {
+  if (!Array.isArray(endpoints)) return endpoints
+
+  return endpoints.map((endpoint) => {
+    if (endpoint.path !== '/run' || endpoint.method !== 'get') return endpoint
+
+    const run = endpoint.handler
+    return {
+      ...endpoint,
+      handler: async (req: PayloadRequest) => {
+        const access = req.payload.config.jobs?.access?.run ?? (() => true)
+        if (await access({ req })) await cancelStaleTranslateJobs(req)
+        return run(req)
+      }
+    }
+  })
 }
 
 function ensureJobBySlug<T extends { slug: string }>(existing: T[] | undefined, job: T): T[] {

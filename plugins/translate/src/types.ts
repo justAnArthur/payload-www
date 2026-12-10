@@ -35,8 +35,8 @@ export type TranslatorConfig = {
 
   /**
    * minutes a running translate job may go without progress before it counts as dead and is
-   * cancelled (default 15). set it above your job runner's longest run, e.g. the function's
-   * `maxDuration` on serverless hosts
+   * cancelled (default 15). a running task refreshes its job every quarter of this, at most once
+   * a minute, so a slow live job is never taken for a dead one
    */
   staleJobMinutes?: number,
 

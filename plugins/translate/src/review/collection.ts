@@ -16,6 +16,8 @@ export const createTranslationStatusCollection = (): CollectionConfig => ({
     read: signedIn,
     update: signedIn
   },
+  // one row per entity and locale; the unique index lets concurrent writers detect each other
+  indexes: [{ fields: ['entity', 'locale'], unique: true }],
   fields: [
     { name: 'entity', type: 'text', required: true, index: true },
     { name: 'locale', type: 'text', required: true, index: true },

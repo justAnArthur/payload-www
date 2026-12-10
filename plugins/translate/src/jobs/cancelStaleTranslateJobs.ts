@@ -2,11 +2,11 @@ import type { PayloadRequest, Where } from 'payload'
 
 import { JOBS_SLUG } from '../review/jobsRegistered'
 import { recordTranslationFailure } from '../review/recordTranslationStatus'
-import { TRANSLATE_WORKFLOW_SLUG } from './constants'
+import { TRANSLATE_TASK_SLUG, TRANSLATE_WORKFLOW_SLUG } from './constants'
 
 /**
- * a running job writes to its row when it starts and after every task, so its `updatedAt` is its
- * last sign of life. 15 minutes clears Vercel's longest function duration (800 s) with room to spare.
+ * Payload writes a job's row when it starts and after every task, and the translate task refreshes
+ * it while it works (see `startJobHeartbeat`), so `updatedAt` is the job's last sign of life
  */
 export const DEFAULT_STALE_JOB_MINUTES = 15
 
@@ -15,7 +15,15 @@ type JobRow = {
   hasError?: boolean
   error?: { cancelled?: boolean } | null
   input?: { collection?: string; global?: string; id?: number | string; toLocales?: string[]; toLocale?: string }
+  log?: { taskSlug?: string; state?: string; input?: { toLocale?: string } }[] | null
 }
+
+/** locales whose task finished before the job stopped; each already recorded its own result */
+const finishedLocales = (job: JobRow) => new Set(
+  (job.log ?? [])
+    .filter((entry) => entry.taskSlug === TRANSLATE_TASK_SLUG && entry.state === 'succeeded')
+    .map((entry) => entry.input?.toLocale)
+)
 
 export const readStaleJobMinutes = (req: PayloadRequest): number =>
   req.payload.config.custom?.translator?.staleJobMinutes ?? DEFAULT_STALE_JOB_MINUTES
@@ -26,8 +34,8 @@ export const readStaleJobMinutes = (req: PayloadRequest): number =>
  * `processing: true` for good: Payload's runner only picks jobs with `processing: false`, and the
  * review view would count it as pending, so its document and locales were never queued again.
  * Payload 3.x has no timeout for running jobs, so the translator cancels them with Payload's own
- * `payload.jobs.cancel` and records the reason on each locale's translation status. a cancelled job
- * is not pending, so the next bulk run or publish queues the locales again.
+ * `payload.jobs.cancel` and records the reason on the translation status of each locale the job had
+ * not finished. a cancelled job is not pending, so the next bulk run or publish queues them again.
  *
  * returns the ids of the jobs it cancelled.
  */
@@ -81,7 +89,8 @@ export const cancelStaleTranslateJobs = async (
   for (const job of cancelled) {
     const input = job.input ?? {}
     const entity = input.collection ? `${input.collection}#${input.id}` : input.global
-    const locales = input.toLocales ?? (input.toLocale ? [input.toLocale] : [])
+    const finished = finishedLocales(job)
+    const locales = (input.toLocales ?? (input.toLocale ? [input.toLocale] : [])).filter((locale) => !finished.has(locale))
 
     req.payload.logger.warn({ msg: `[translate] cancelled stale translate job ${job.id} (${entity} → ${locales.join(', ')}): no progress for over ${olderThanMinutes} minutes` })
 
