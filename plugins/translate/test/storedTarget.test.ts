@@ -22,6 +22,8 @@ beforeAll(async () => {
       slug: 'pages',
       fields: [
         { name: 'title', type: 'text', localized: true },
+        { name: 'internal', type: 'text', localized: true, hidden: true },
+        { name: 'editorOnly', type: 'text', localized: true, access: { read: () => false } },
         { name: 'cta', type: 'text', localized: true, defaultValue: 'Čítať ďalej' },
         { name: 'featured', type: 'checkbox', localized: true, defaultValue: false },
         { name: 'style', type: 'select', localized: true, defaultValue: 'a', options: ['a', 'b'] },
@@ -127,5 +129,32 @@ describe('rows the target locale already has', () => {
       const cs = await translate(page.id, mode)
       expect(cs.layout.map((row: { heading: string }) => row.heading)).toEqual(['Jen v češtině', 'Druhý'])
     }
+  })
+})
+
+describe('values afterRead hides', () => {
+  it('are neither shown in the review view nor written over by a job', async () => {
+    const page = await payload.create({
+      collection: 'pages', locale: 'sk', context: { disableAutoTranslate: true },
+      data: { ...source, internal: 'Interné', editorOnly: 'Len pre redakciu' }
+    })
+    await payload.update({
+      collection: 'pages', id: page.id, locale: 'cs', context: { disableAutoTranslate: true },
+      data: { title: 'Úvod', internal: 'tajné cs', editorOnly: 'skryté cs' }
+    })
+
+    const req = await createLocalReq({ user: { ...user, collection: 'users' } as never }, payload)
+    const review = await loadEntityLocaleReview({ req, entity: `pages:${page.id}`, locale: 'cs' })
+    expect(review.fields.map((each) => each.path)).not.toContain('editorOnly')
+    expect(review.fields.map((each) => each.path)).not.toContain('internal')
+    expect(JSON.stringify(review)).not.toContain('skryté cs')
+    expect(JSON.stringify(review)).not.toContain('tajné cs')
+
+    // jobs read with overrideAccess, so only `hidden` stays out of their sight; even `all` mode,
+    // which re-translates every text it sees, leaves it alone
+    await translate(page.id, 'all')
+
+    const stored = await payload.db.findOne({ collection: 'pages', where: { id: { equals: page.id } }, req: {} }) as Record<string, any>
+    expect(stored.internal.cs).toBe('tajné cs')
   })
 })

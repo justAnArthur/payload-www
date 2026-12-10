@@ -105,17 +105,26 @@ export const traverseFields = (args: TraverseArgs) => {
   const storedChild = (value: unknown): StoredTarget | undefined =>
     stored ? { locale: stored.locale, sibling: asObject(value) } : undefined
 
-  // the target's value, or undefined when the target locale holds none (an afterRead default is none)
-  const targetOf = (field: { name: string; localized?: boolean }, isSet: (value: unknown) => boolean = (value) => !isUnset(value)) => {
-    const current = siblingDataTranslated[field.name]
-    if (!stored) return isSet(current) ? current : undefined
-    const kept = storedValue(field)
-    return isSet(kept) ? current ?? kept : undefined
-  }
+  type IsSet = (value: unknown) => boolean
+  const notUnset: IsSet = (value) => !isUnset(value)
+
+  // whether the target locale holds a value; the stored document decides when there is one, since
+  // afterRead fills a `defaultValue` into a locale that was never saved
+  const hasTarget = (field: { name: string; localized?: boolean }, isSet: IsSet = notUnset) =>
+    isSet(stored ? storedValue(field) : siblingDataTranslated[field.name])
+
+  // the target's value as afterRead shows it, or undefined when the target locale holds none. the
+  // stored value only decides set or unset: it may carry what afterRead hides (read access, `hidden`)
+  const targetOf = (field: { name: string; localized?: boolean }, isSet: IsSet = notUnset) =>
+    hasTarget(field, isSet) ? siblingDataTranslated[field.name] : undefined
+
+  // a value the target holds that afterRead hides from this read: never reported, never written
+  const isHidden = (field: { name: string; localized?: boolean }, isSet: IsSet = notUnset) =>
+    hasTarget(field, isSet) && siblingDataTranslated[field.name] === undefined
 
   // in fill-only modes a target is kept unless it is empty, or still the source copy when asked
-  const keepsTarget = (source: unknown, target: unknown, path?: string, isSet: (value: unknown) => boolean = hasText) =>
-    Boolean(emptyOnly) && isSet(target) &&
+  const keepsTarget = (source: unknown, target: unknown, path: string | undefined, targetSet: boolean) =>
+    Boolean(emptyOnly) && targetSet &&
     !(retranslateIdentical && (looksUntranslated(source, target) || Boolean(isWrongLanguage?.(target, path))))
 
   const recurse = (overrides: Partial<TraverseArgs> & Pick<TraverseArgs, 'fields'>) =>
@@ -268,7 +277,7 @@ export const traverseFields = (args: TraverseArgs) => {
 
         // a localized value the target already holds is that locale's own choice: no mode copies
         // over it. a non-localized value is shared by every locale, so copying it changes nothing
-        if ((field.localized || localizedParent) && targetOf(field) !== undefined) break
+        if ((field.localized || localizedParent) && hasTarget(field)) break
         if (isUnset(value)) break
 
         if (JSON.stringify(current) !== JSON.stringify(value)) syncedValues.count++
@@ -283,7 +292,9 @@ export const traverseFields = (args: TraverseArgs) => {
         if (isEmpty(jsonDataFrom)) break
 
         const jsonPath = joinPath(path, field.name)
-        const current = targetOf(field, (value) => !isEmpty(value))
+        const jsonSet: IsSet = (value) => !isEmpty(value)
+        if (isHidden(field, jsonSet)) break
+        const current = targetOf(field, jsonSet)
         const currentIsObject = Boolean(current) && typeof current === 'object'
 
         // every mode keeps the keys only the target has; strings follow the mode, other values fill gaps
@@ -305,7 +316,7 @@ export const traverseFields = (args: TraverseArgs) => {
               onField?.({ path: keyPath, type: 'json', source: value, target: previous })
 
               if (!value.trim()) continue
-              if (keepsTarget(value, previous, keyPath)) continue
+              if (keepsTarget(value, previous, keyPath, hasText(previous))) continue
 
               if (isOpaqueText(value)) {
                 if (!hasText(previous)) target[key] = value
@@ -345,7 +356,9 @@ export const traverseFields = (args: TraverseArgs) => {
         const value = siblingDataFrom[field.name]
         const isSlug = field.name === 'slug'
         // a stored '' is a slug (the index), not an empty field
-        const current = targetOf(field, isSlug ? (each) => typeof each === 'string' : undefined)
+        const textSet: IsSet = isSlug ? (each) => typeof each === 'string' : hasText
+        if (isHidden(field, textSet)) break
+        const current = targetOf(field, textSet)
         const fieldPath = joinPath(path, field.name)
 
         onField?.({ path: fieldPath, type: isSlug ? 'slug' : 'text', source: value, target: current })
@@ -365,11 +378,11 @@ export const traverseFields = (args: TraverseArgs) => {
 
         if (typeof value !== 'string' || !value.trim()) break
 
-        if (isSlug ? hasSlug : keepsTarget(value, current, fieldPath)) break
+        if (isSlug ? hasSlug : keepsTarget(value, current, fieldPath, current !== undefined)) break
 
         // urls, emails and other opaque values are copied, not translated, and only into an empty target
         if (isOpaqueText(value)) {
-          if (!hasText(current)) siblingDataTranslated[field.name] = value
+          if (current === undefined) siblingDataTranslated[field.name] = value
           break
         }
 
@@ -405,6 +418,7 @@ export const traverseFields = (args: TraverseArgs) => {
 
         const richTextDataFrom = siblingDataFrom[field.name]
         // any content counts as set: a target holding only an image or a block is not empty
+        if (isHidden(field, richTextIsSet)) break
         const current = targetOf(field, richTextIsSet)
         const richTextPath = joinPath(path, field.name)
 
@@ -418,7 +432,7 @@ export const traverseFields = (args: TraverseArgs) => {
             siblingDataTranslated[field.name] = structuredClone(richTextDataFrom)
           break
         }
-        if (keepsTarget(richTextDataFrom, current, richTextPath, richTextIsSet)) break
+        if (keepsTarget(richTextDataFrom, current, richTextPath, current !== undefined)) break
 
         const isSlate = Array.isArray(richTextDataFrom)
         const isLexical = typeof richTextDataFrom === 'object' && 'root' in richTextDataFrom
