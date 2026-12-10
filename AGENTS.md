@@ -54,6 +54,7 @@ The `integrity` standards pack ([justAnArthur/standards-justanarthur](https://gi
 bun run build      # bunup + (for payload-www) scripts/strip-createRequire.mjs
 bun run typecheck
 bun run test
+bun run test:dist  # payload-www, after build: checks on the built dist
 
 # monorepo
 bun install        # at repo root — refreshes file: links

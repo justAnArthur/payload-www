@@ -115,9 +115,11 @@
     "build:cli": "bun build src/cli/index.ts --target node --format esm --outfile dist/cli.js --external tsx --external 'tsx/esm/api' --external payload --external 'payload/*'",
     "clean": "rm -rf dist .tsbuildinfo",
     "test": "vitest run",
+    "test:dist": "vitest run --config vitest.dist.config.ts",
+    "check": "bun run typecheck && bun run test && bun run build && bun run test:dist",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "prepublishOnly": "bun run clean && bun run build"
+    "prepublishOnly": "bun run clean && bun run build && bun run test:dist"
   },
   "dependencies": {
     "server-only": "0.0.1",

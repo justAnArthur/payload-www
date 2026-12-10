@@ -5,7 +5,7 @@
 // breaks the host's client bundle (Next.js can't resolve `node:module` in the
 // browser).
 //
-// Run as a postbuild step. Walks dist/*.js, removes:
+// Run as a postbuild step. Walks dist/*.js and the split chunks in dist/shared/*.js, removes:
 //   - the import line: `import { createRequire } from "node:module";`
 //   - the assignment line: `var __require = /* @__PURE__ */ createRequire(import.meta.url);`
 //
@@ -17,7 +17,8 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const DIST_DIR = 'dist'
+// entries in dist/, and the code they share (splitting) in dist/shared/
+const DIST_DIRS = ['dist', 'dist/shared']
 
 const IMPORT_RE = /^\s*import\s*\{\s*createRequire\s*\}\s*from\s*["']node:module["']\s*;?\s*$/m
 const ASSIGN_RE = /^var __require = \/\* @__PURE__ \*\/ createRequire\(import\.meta\.url\);\s*$/m
@@ -25,11 +26,16 @@ const ASSIGN_RE = /^var __require = \/\* @__PURE__ \*\/ createRequire\(import\.m
 let stripped = 0
 let warned = 0
 
-const files = await readdir(DIST_DIR)
-const jsFiles = files.filter((f) => f.endsWith('.js'))
+const jsFiles = []
+for (const dir of DIST_DIRS) {
+  const files = await readdir(dir).catch((error) => {
+    if (error.code === 'ENOENT' && dir !== 'dist') return []
+    throw error
+  })
+  for (const f of files) if (f.endsWith('.js')) jsFiles.push(join(dir, f))
+}
 
-for (const file of jsFiles) {
-  const path = join(DIST_DIR, file)
+for (const path of jsFiles) {
   const src = await readFile(path, 'utf8')
 
   if (!IMPORT_RE.test(src) && !ASSIGN_RE.test(src)) continue
@@ -44,7 +50,7 @@ for (const file of jsFiles) {
   }
 
   if (/\b__require\b/.test(next)) {
-    console.warn(`[strip-createRequire] ${file}: __require still referenced after strip — leaving shim in place. Check external list in bunup.config.ts.`)
+    console.warn(`[strip-createRequire] ${path}: __require still referenced after strip — leaving shim in place. Check external list in bunup.config.ts.`)
     warned++
     continue
   }

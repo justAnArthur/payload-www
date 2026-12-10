@@ -495,12 +495,18 @@ scopes. Setup:
    const header = await queryGlobal({ globalSlug: 'header', locale })
    ```
 
-5. **`seedPayloadCache({ config })`** runs once per process to initialize the pro-laico cache
-   helpers from the host's Payload config. `createCollectionPageExports` and
-   `createRootLayoutExports` call it automatically — hosts with custom layouts call it directly:
+5. **`seedPayloadCache({ config })`** gives the query getters the host's Payload config. There is
+   one cache per process, shared by every subpath (`/metadata`, `/render-pages`, `/sitemap`,
+   `/collections`, `/pages`), so one call from any of them seeds all; later calls are no-ops.
+   `createCollectionPageExports` and `createRootLayoutExports` call it. **Every module that renders
+   without them seeds it itself**, at module level: `app/global-not-found.tsx` (rendered with no
+   layout), route handlers, custom layouts. Don't count on another route having seeded it first: a
+   build worker may prerender that module before any other, and an unseeded getter throws.
 
    ```ts
+   // app/global-not-found.tsx
    import { seedPayloadCache } from '@justanarthur/payload-www/metadata'
+   import config from '@payload-config'
 
    seedPayloadCache({ config })
    ```
@@ -692,7 +698,12 @@ bun install
 bun run build      # bunup + scripts/strip-createRequire.mjs
 bun run typecheck  # tsc --noEmit
 bun run test       # vitest run
+bun run test:dist  # checks on the built dist (after build; prepublishOnly runs it)
+bun run check      # all of the above, in order
 ```
+
+The build splits code shared by several subpaths into `dist/shared/` (`splitting: true`), so
+module state such as the `seedPayloadCache` cache exists once, not once per subpath.
 
 The lib uses the same `bunup` + `src/exports/*` shim pattern as the sibling plugins. One shim file
 per subpath under `src/exports/`, each re-exporting from the implementation.

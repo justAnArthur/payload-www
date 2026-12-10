@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- One `seedPayloadCache({ config })` call now seeds the query getters of every subpath, so a module
+  that seeds the cache no longer depends on which route a build worker rendered first. The
+  subpaths (`/metadata`, `/render-pages`, `/sitemap`, `/collections`, `/pages`) were bundled
+  without code splitting, so each held its own copy of the query cache: a seed through `/metadata`
+  left `/render-pages`, which doesn't export `seedPayloadCache`, unseeded. Only the layout and page
+  factories seeded that copy, so `localesFromGlobal` in a module rendered without them
+  (`app/global-not-found.tsx`) threw "seedPayloadCache must be called" unless another route had
+  run a factory in the same worker first, and `next build` failed on `/_not-found` about one run
+  in three. The build now splits shared code into `dist/shared/`, so the cache exists once. Hosts
+  that call `seedPayloadCache` from several subpaths can keep doing so (later calls are no-ops) or
+  call it once. The unseeded error names the modules that must seed it themselves.
+
+## [3.0.0] - 2026-12-10
+
+Also collects the changes released in 2.2.1 – 2.9.5, which were not recorded per version.
+
 ### Breaking changes
 
 - `createCollectionPageExports` now defaults `suspense` to `false` and renders the document
