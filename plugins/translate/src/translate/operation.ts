@@ -2,7 +2,7 @@ import he from 'he'
 import { APIError, type Payload, type PayloadRequest, type SanitizedCollectionConfig, type SanitizedGlobalConfig } from 'payload'
 
 import type { TranslateResolver } from '../resolvers/types'
-import { findEntityWithConfig } from './findEntityWithConfig'
+import { findEntityWithConfig, findStoredEntity, isolateReqLocale } from './findEntityWithConfig'
 import { buildCrossLocaleTexts, crossLocaleMatch } from '../utils/crossLocale'
 import { collectTranslatableFields } from '../review/collectTranslatableFields'
 import { loadWrongLanguageCheck } from '../utils/languageDetector'
@@ -36,6 +36,7 @@ const buildCrossLocaleTextsFor = async ({
 }) => {
   const others = localeCodes(req).filter((each) => each !== args.locale && each !== args.localeFrom)
 
+  const stored = await findStoredEntity({ collectionSlug: args.collectionSlug, globalSlug: args.globalSlug, id: args.id, req: isolateReqLocale(req) })
   const fieldsPerLocale: { locale: string; fields: ReturnType<typeof collectTranslatableFields> }[] = []
   for (const locale of others) {
     const { doc } = await findEntityWithConfig({
@@ -52,6 +53,7 @@ const buildCrossLocaleTextsFor = async ({
         config,
         dataFrom,
         dataTarget: doc,
+        stored: { doc: stored, locale },
         options: req.payload.config.custom?.translator?._options
       })
     })
@@ -109,8 +111,13 @@ export const translateOperation = async (args: TranslateOperationArgs) => {
   const syncedValues = { count: 0 }
 
   let translatedData = args.data
+  // form data from the admin is what the editor sees; a document read from the database is
+  // checked against its stored values, which carry no afterRead defaults
+  let stored: Record<string, unknown> | undefined
 
   if (!translatedData) {
+    stored = await findStoredEntity({ collectionSlug, globalSlug, id, req: isolateReqLocale(req) })
+
     const { doc } = await findEntityWithConfig({
       collectionSlug,
       globalSlug,
@@ -143,6 +150,7 @@ export const translateOperation = async (args: TranslateOperationArgs) => {
     translatedData,
     valuesToTranslate,
     syncedValues,
+    stored: stored ? { locale: args.locale, sibling: stored } : undefined,
 
     _options: req.payload.config.custom?.translator?._options
   })

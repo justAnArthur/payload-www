@@ -6,6 +6,7 @@ import type {
   SanitizedGlobalConfig
 } from 'payload'
 
+import { findStoredEntities, findStoredEntity } from '../translate/findEntityWithConfig'
 import type { TranslatorConfig } from '../types'
 import { buildCrossLocaleTexts } from '../utils/crossLocale'
 import { collectTranslatableFields } from './collectTranslatableFields'
@@ -76,6 +77,8 @@ const reviewEntity = (
   config: SanitizedCollectionConfig | SanitizedGlobalConfig,
   source: Doc,
   targetByLocale: Record<string, Doc | undefined>,
+  /** the stored document: decides which fields a locale really has, afterRead defaults aside */
+  stored: Record<string, unknown> | undefined,
   targetLocales: string[],
   hash: string,
   rowByLocale: (locale: string) => StatusRow | undefined,
@@ -89,6 +92,7 @@ const reviewEntity = (
       config,
       dataFrom: source,
       dataTarget: targetByLocale[locale] ?? {},
+      stored: { doc: stored ?? {}, locale },
       options
     })
   }))
@@ -162,6 +166,8 @@ export const loadCollectionReview = async ({ req, collectionSlug, page = 1, limi
     targets[locale] = new Map(docs.map((doc) => [String((doc as Doc).id), doc as Doc]))
   }
 
+  const storedById = await findStoredEntities({ collectionSlug, ids: ids as (number | string)[], req })
+
   const keys = ids.map((id) => entityKey({ collectionSlug, id }))
   const rows = await loadStatusRows(req, keys)
 
@@ -175,6 +181,7 @@ export const loadCollectionReview = async ({ req, collectionSlug, page = 1, limi
       config,
       source,
       Object.fromEntries(targetLocales.map((locale) => [locale, targets[locale].get(String(source.id))])),
+      storedById.get(String(source.id)),
       targetLocales,
       hash,
       (locale) => rows.find((row) => row.entity === key && row.locale === locale),
@@ -230,8 +237,10 @@ export const loadGlobalsReview = async ({ req, globalSlugs }: { req: PayloadRequ
       targetByLocale[locale] = await read(locale)
     }
 
+    const stored = await findStoredEntity({ globalSlug, req })
+
     const reviews = reviewEntity(
-      config, source, targetByLocale, targetLocales, hash,
+      config, source, targetByLocale, stored, targetLocales, hash,
       (locale) => rows.find((row) => row.entity === key && row.locale === locale), req, check
     )
     const locales = Object.fromEntries(Object.entries(reviews).map(([locale, { fields: _fields, ...review }]) => [locale, review]))
@@ -274,8 +283,10 @@ export const loadEntityLocaleReview = async ({ req, entity, locale }: { req: Pay
     targetByLocale[each] = await read(each)
   }
 
+  const stored = await findStoredEntity({ collectionSlug, globalSlug, id, req })
+
   const review = reviewEntity(
-    config, source, targetByLocale, targetLocales, hashOf(config, source, req),
+    config, source, targetByLocale, stored, targetLocales, hashOf(config, source, req),
     (each) => rows.find((row2) => row2.locale === each), req, await loadLanguageCheck(req)
   )[locale]
 

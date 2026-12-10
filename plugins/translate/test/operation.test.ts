@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 import { translateOperation } from '../src/translate/operation'
 import type { TranslateResolver } from '../src/resolvers/types'
+import { storedDoc } from './helpers/storedDoc'
 
 const logger = { info: () => {}, warn: () => {}, error: () => {} }
 
@@ -17,7 +18,8 @@ const reqWith = (resolver: TranslateResolver, docs: Record<string, any>) => ({
       globals: [],
       custom: { translator: { resolvers: [resolver] } }
     },
-    findByID: async ({ locale }: { locale: string }) => docs[locale]
+    findByID: async ({ locale }: { locale: string }) => docs[locale],
+    db: { findOne: async () => storedDoc(docs) }
   }
 }) as any
 
@@ -94,6 +96,7 @@ describe('translateOperation field sync', () => {
           custom: { translator: { resolvers: [copy] } }
         },
         findByID: async ({ locale }: { locale: string }) => docs[locale],
+    db: { findOne: async () => storedDoc(docs) },
         update: async (args: any) => updates.push(args)
       }
     } as any
@@ -125,7 +128,8 @@ describe('translateOperation cross-locale duplicates', () => {
           localization: { defaultLocale: 'en', locales: ['en', 'sk', 'pt'] },
           custom: { translator: { resolvers: [upper] } }
         },
-        findByID: async ({ locale }: { locale: string }) => docs[locale]
+        findByID: async ({ locale }: { locale: string }) => docs[locale],
+    db: { findOne: async () => storedDoc(docs) }
       }
     } as any
 

@@ -193,12 +193,18 @@ describe('a localized array or blocks field the target locale already has rows i
     })
   }
 
-  it('leaves rows that line up alone in missing mode, empty leaves included', () => {
-    const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: null }] }
-    const before = structuredClone(target)
+  it('fills only the empty leaves of rows that line up in missing mode', () => {
+    const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: null }, { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }] }
 
-    expect(run('missing', layoutFields, { layout: [{ id: 'en1', blockType: 'hero', title: 'Welcome', image: 4 }] }, target).values).toHaveLength(0)
-    expect(target).toEqual(before)
+    const { values } = run('missing', layoutFields, {
+      layout: [{ id: 'en1', blockType: 'hero', title: 'Welcome', image: 4 }, { id: 'en2', blockType: 'offices', heading: 'Offices' }]
+    }, target)
+
+    expect(values.map((v) => v.path)).toEqual(['layout[0](hero).title'])
+    expect(target.layout).toEqual([
+      { id: 'cs1', blockType: 'hero', title: 'T(Welcome)', image: 4 },
+      { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }
+    ])
   })
 
   it('fills empty leaves and keeps set values in rows that line up, in untranslated and all mode', () => {
@@ -211,20 +217,50 @@ describe('a localized array or blocks field the target locale already has rows i
     }
   })
 
-  it('still reports the fields of rows it keeps, so the review view shows what the target lacks', () => {
-    const seen: TranslatableField[] = []
-    traverseFields({
-      dataFrom: { layout: [{ blockType: 'hero', title: 'Welcome' }, { blockType: 'offices', heading: 'Our offices' }] },
-      translatedData: { layout: [{ id: 'cs1', blockType: 'hero', title: 'Vítejte' }] },
-      fields: layoutFields,
-      valuesToTranslate: [],
-      syncedValues: { count: 0 },
-      onField: (field) => seen.push(field)
-    })
+  it('reports exactly the fields a job could fill: rows that line up, nothing from rows that do not', () => {
+    const report = (translatedData: Record<string, unknown>) => {
+      const seen: TranslatableField[] = []
+      traverseFields({
+        dataFrom: { layout: [{ blockType: 'hero', title: 'Welcome' }, { blockType: 'offices', heading: 'Our offices' }] },
+        translatedData,
+        fields: layoutFields,
+        valuesToTranslate: [],
+        syncedValues: { count: 0 },
+        onField: (field) => seen.push(field)
+      })
+      return seen.map(({ path, target }) => [path, target])
+    }
 
-    expect(seen.map(({ path, target }) => [path, target])).toEqual([
+    expect(report({ layout: [{ id: 'cs1', blockType: 'hero', title: 'Vítejte' }, { id: 'cs2', blockType: 'offices' }] })).toEqual([
       ['layout[0](hero).title', 'Vítejte'],
       ['layout[1](offices).heading', undefined]
     ])
+    expect(report({ layout: [{ id: 'cs1', blockType: 'hero', title: 'Vítejte' }] })).toEqual([])
+  })
+})
+
+describe('rich text that holds no text', () => {
+  const fields = [{ name: 'content', type: 'richText', localized: true }] as Field[]
+  const image = { root: { type: 'root', children: [{ type: 'upload', relationTo: 'media', value: 7 }] } }
+  const text = { root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Hello there' }] }] } }
+
+  it('keeps a target holding only an image in missing and untranslated mode', () => {
+    for (const mode of ['missing', 'untranslated'] as const) {
+      const target = { content: structuredClone(image) }
+      expect(run(mode, fields, { content: text }, target).values).toHaveLength(0)
+      expect(target.content).toEqual(image)
+    }
+  })
+
+  it('copies an image-only source into an empty target, and never over a set one', () => {
+    const empty: Record<string, unknown> = { content: { root: { type: 'root', children: [{ type: 'paragraph', children: [] }] } } }
+    expect(run('missing', fields, { content: image }, empty).syncedValues.count).toBe(1)
+    expect(empty.content).toEqual(image)
+
+    for (const mode of MODES) {
+      const target = { content: structuredClone(text) }
+      run(mode, fields, { content: image }, target)
+      expect(target.content).toEqual(text)
+    }
   })
 })

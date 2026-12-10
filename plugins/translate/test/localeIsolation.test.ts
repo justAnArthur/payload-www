@@ -5,6 +5,7 @@ import { createTranslateTask } from '../src/jobs/createTranslateTask'
 import { createTranslateWorkflow } from '../src/jobs/createTranslateWorkflow'
 import { copyResolver } from '../src/resolvers/copy'
 import { TRANSLATION_STATUS_SLUG } from '../src/review/constants'
+import { storedDoc } from './helpers/storedDoc'
 
 type Log = (entry: { msg: string }) => void
 const ignore: Log = () => {}
@@ -46,6 +47,10 @@ const fakePayload = (docs: Record<string, Row[]>, { failUpdateIn = [] }: { failU
     findByID: async ({ id, locale }: { id: number; locale: string }) => {
       const row = rowOf(id, locale)
       return { id, updatedAt: 't0', slug: row?.slug ?? null, title: row?.title ?? null }
+    },
+    db: {
+      findOne: async ({ where }: { where: { id: { equals: number } } }) =>
+        storedDoc(Object.fromEntries(Object.keys(docs).map((locale) => [locale, rowOf(where.id.equals, locale)])))
     },
     find: async ({ collection, locale = '', where }: FindArgs) => {
       if (collection === TRANSLATION_STATUS_SLUG) {
