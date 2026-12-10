@@ -63,7 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   afterRead). Payload's afterRead fills a field's `defaultValue` into a locale that was never
   saved, so a checkbox defaulting to `false` or a select defaulting to `'a'` used to look set and
   would never get the source's value. A locale that was saved, by an editor or by a translation,
-  stores its values, defaults included: from then on they are its own.
+  stores its values, defaults included: from then on they are its own. The stored value only
+  decides set or unset; what is shown and written is still what afterRead returns, so a value
+  hidden by read access, `hidden` or a hook never reaches the review view and is never written.
 
   The rules, in every mode:
   - A localized non-text value is copied from the source only when the target has none stored
@@ -94,7 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     15) is cancelled with Payload's `payload.jobs.cancel`. The locales it had not finished record
     why in the review view; the ones it finished keep their result.
   - This runs in Payload's own `GET /api/payload-jobs/run` endpoint, which the translator wraps,
-    before Payload runs the queue: a host whose cron calls it recovers on its own. It also runs
+    before Payload runs the queue: a host whose cron calls it recovers on its own. A failing
+    cancel is logged and the queue still runs, a host's `jobs.access.run` is asked once per
+    request, and startup fails if a later `jobsCollectionOverrides` removed the wrapper. It also runs
     before a bulk action and before *Run a batch now*, but no longer when the review view loads.
     Hosts that run jobs some other way (`jobs.autoRun`, their own `payload.jobs.run`) call the new
     `cancelStaleTranslateJobs(req)` from `@justanarthur/payload-plugin-translator/jobs` first.
@@ -105,6 +109,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - What remains: a cancel landing in the moment between that check and the write; and a job whose
     process is alive but stalled (no heartbeat) for `staleJobMinutes` is cancelled, and stops at its
     next check.
+- **Language detection failed with an opaque `TypeError: word.substring is not a function`
+  whenever drizzle-kit was loaded** (`next dev` with push, `payload migrate:create`, migrations).
+  drizzle-kit 0.31.7 adds an enumerable `Array.prototype.random`, and eld 2.1.0 walks arrays with
+  `for…in`. The translator now checks for such properties before it calls eld and fails with an
+  error naming them and what to do (`languageDetection: false` where drizzle-kit runs). It patches
+  no global; the fix belongs in eld or drizzle-kit, tracked in
+  [#47](https://github.com/justAnArthur/payload-www/issues/47). The package's own `test` script
+  runs `bun test --isolate` for the same reason until then.
 - **Concurrent writes could duplicate a translation status row.** Rows are now unique per entity
   and locale (a new unique index on `translation-status`), and a writer that loses the race
   updates the row the other created. **On postgres and sqlite run `payload migrate:create` and

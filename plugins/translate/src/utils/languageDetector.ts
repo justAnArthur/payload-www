@@ -32,6 +32,21 @@ const looksLikeList = (text: string) => {
 let eldModule: Promise<typeof import('eld/small')> | undefined
 
 /**
+ * properties every array inherits and `for…in` visits. eld 2.1.0 walks arrays with `for…in`, so any
+ * such property breaks it with an opaque `TypeError`; drizzle-kit 0.31.7 adds
+ * `Array.prototype.random`, so this is the case whenever drizzle-kit is loaded (`next dev` with
+ * push, `payload migrate:create`, migrations). see https://github.com/justAnArthur/payload-www/issues/47
+ */
+const enumerableArrayProperties = () => {
+  const keys: string[] = []
+  for (const key in []) keys.push(key)
+  return keys
+}
+
+export const ARRAY_PROTOTYPE_POLLUTED_MESSAGE = (keys: string[]) =>
+  `Language detection can't run: something in this process added enumerable ${keys.map((key) => `Array.prototype.${key}`).join(', ')}, which breaks eld (the detector walks arrays with for…in). drizzle-kit adds Array.prototype.random; it is loaded by \`next dev\` with push, \`payload migrate:create\` and migrations. Set \`languageDetection: false\` in translator() where that happens, or see https://github.com/justAnArthur/payload-www/issues/47`
+
+/**
  * lazily loads eld's small n-gram database, limited to the configured locales. thresholds were tuned
  * on real site copy: no false positives on ~4900 paragraphs, ~99% of misplaced ones caught.
  *
@@ -47,6 +62,9 @@ export const loadWrongLanguageCheck = (locales: string[]): Promise<WrongLanguage
       eld.setLanguageSubset(languages)
 
       return (text: string, expectedLocale: string) => {
+        const polluted = enumerableArrayProperties()
+        if (polluted.length) throw new Error(ARRAY_PROTOTYPE_POLLUTED_MESSAGE(polluted))
+
         const expected = base(expectedLocale)
         if (looksLikeList(text)) return null
 

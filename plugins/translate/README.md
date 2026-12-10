@@ -120,6 +120,9 @@ It is called for every node without a `text` property, including `block` and `in
 a field's `defaultValue` into a locale that was never saved; the translator reads the stored
 document (`payload.db`) instead, so such a locale gets the source's values. Once a locale was
 saved, by an editor or a translation, Payload stores its defaults too, and they are its own.
+The stored document only decides whether a value is there: what the review view shows, and what a
+job works on, is still what afterRead returns, so a field hidden by read access, `hidden` or a hook
+is neither shown nor written.
 
 | | `missing` (default) | `untranslated` | `all` |
 |---|---|---|---|
@@ -195,7 +198,11 @@ With `review` on, **Translations** appears in the admin nav (`/admin/translation
   characters and 5 words after dropping emails, urls, numbers and slashed loanwords, is not a
   list of short lines, and the detected language leads the expected one by a margin (wider for close
   pairs such as cs/sk and es/pt, and for text under 80 characters). Flagged fields count against
-  coverage, so bulk and per-document fixes re-translate them.
+  coverage, so bulk and per-document fixes re-translate them. The check can't run while
+  drizzle-kit is loaded (`next dev` with push, `payload migrate:create`, migrations): drizzle-kit
+  adds an enumerable `Array.prototype.random` that breaks eld, so the check fails with an error
+  saying so. Set `languageDetection: false` there; tracked in
+  [#47](https://github.com/justAnArthur/payload-www/issues/47).
 - **Bulk fix**: *Translate untranslated* queues one translate workflow per incomplete document,
   for all locales or one, in `untranslated` mode (empty fields and fields still holding the source
   copy; existing translations and slugs stay). Locales a pending job already covers are skipped.
@@ -249,8 +256,11 @@ The translator cancels such jobs with Payload's own `payload.jobs.cancel`:
   times per `staleJobMinutes`. A dead run stops refreshing it; a slow live one doesn't.
 - **Where**: in Payload's `GET /api/payload-jobs/run` endpoint, before Payload runs the queue.
   Payload has no hook before jobs run, so the translator wraps that endpoint through
-  `jobsCollectionOverrides`; it cancels only for a caller `jobs.access.run` allows. A host whose
-  cron calls the endpoint (e.g. a Vercel cron) recovers with no one in the admin. It also runs
+  `jobsCollectionOverrides`; it cancels only for a caller `jobs.access.run` allows (a host's own
+  access function is asked once per request; Payload's handler reuses the answer). A host whose
+  cron calls the endpoint (e.g. a Vercel cron) recovers with no one in the admin. If cancelling
+  fails, the error is logged and Payload still runs the queue. Startup fails if a later
+  `jobsCollectionOverrides` replaced the endpoint without the wrapper. It also runs
   before a bulk action and before *Run a batch now*. Loading the review view only reads.
 - **Result**: the cancelled job shows as failed. Each locale it had not finished gets the failure
   `stopped: the job made no progress for over N minutes …` in the review view; locales it
@@ -275,8 +285,7 @@ remains:
 - a process that is alive but stalled (blocked, no heartbeat) for `staleJobMinutes` is cancelled
   and stops at its next check; the locale it was on is then translated by the replacement job.
 
-Set `staleJobMinutes` well above the heartbeat (it beats every `staleJobMinutes / 4`, at most once
-a minute). The default is fine on Vercel and on long-running servers.
+The heartbeat beats every `staleJobMinutes / 4`, and at least once a minute. The default is fine on Vercel and on long-running servers.
 
 ### The jobs config the translator sets
 

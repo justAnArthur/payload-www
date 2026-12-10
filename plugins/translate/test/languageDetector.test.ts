@@ -42,3 +42,18 @@ describe('wrong language check', () => {
     expect(check('Office\n1380 Main Street, Suite 322\nSpringfield 94596, USA\nE-mail: sales@example.com', 'sk')).toBeNull()
   })
 })
+
+describe('wrong language check with a polluted Array.prototype', () => {
+  it('fails with an error naming the cause instead of eld\'s opaque TypeError', async () => {
+    const check = (await loadWrongLanguageCheck(LOCALES))!
+    // what drizzle-kit 0.31.7 does when it is loaded; removed again right after
+    Object.defineProperty(Array.prototype, 'random', { value: () => undefined, enumerable: true, configurable: true, writable: true })
+    try {
+      expect(() => check(TEXT.en, 'sk')).toThrow('enumerable Array.prototype.random')
+      expect(() => check(TEXT.en, 'sk')).toThrow('issues/47')
+    } finally {
+      delete (Array.prototype as { random?: unknown }).random
+    }
+    expect(check(TEXT.en, 'en')).toBeNull()
+  })
+})
