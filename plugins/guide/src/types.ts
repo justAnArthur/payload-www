@@ -1,3 +1,4 @@
+import type { BUILT_IN_CHAPTER_IDS } from './constants'
 import type { ComponentType, ReactNode } from 'react'
 
 /** Languages the built-in chapters are written in. Any other admin language falls back to English. */
@@ -6,16 +7,7 @@ export type GuideLanguage = 'en' | 'sk'
 /** A text in several admin languages, or one text for all. Keys are admin language codes (`en`, `sk`, …). */
 export type Localized<T> = T | ({ en: T } & Partial<Record<string, T>>)
 
-export type BuiltInChapterId =
-  | 'basics'
-  | 'site'
-  | 'pages'
-  | 'media'
-  | 'publishing'
-  | 'translations'
-  | 'seo'
-  | 'forms'
-  | 'users'
+export type BuiltInChapterId = (typeof BUILT_IN_CHAPTER_IDS)[number]
 
 /** Screenshots the built-in chapters show. Hosts can replace any of them with `options.figures`. */
 export type FigureId =
@@ -169,12 +161,12 @@ export type GuideRenderContext = {
   t: (key: string, vars?: Record<string, unknown>) => string
 }
 
-/** Props a host chapter given as a component path receives. Plain data only, so a client component works too. */
-export type GuideChapterContentProps = {
-  language: string
-  guideLanguage: GuideLanguage
-  site: SiteInfo
-}
+/**
+ * Props of a chapter given as a component path: the same context a function chapter gets. `ui` holds
+ * the primitives the page renders with, overrides included, so a host chapter matches the rest of
+ * the page. The component is rendered on the server and must be a server component.
+ */
+export type GuideChapterContentProps = GuideRenderContext
 
 export type GuideChapterContent =
   /** A component path in Payload's `path#Export` form, added to the import map. */
@@ -199,22 +191,39 @@ export type GuideChapter = {
   position?: GuideChapterPosition
 }
 
+/**
+ * Public tokens, set as CSS custom properties on the guide's root (`.pg-guide`). Each key sets the
+ * token named after it: `accent` → `--pg-accent`, `mutedText` → `--pg-muted-text`, and `surface`
+ * sets `--pg-surface` and `--pg-surface-muted`. A value may be any CSS value, `var(--your-token)`
+ * and `light-dark(…)` included.
+ */
 export type GuideTheme = {
-  /** Links, the active table-of-contents entry, step numbers. */
+  /** `--pg-accent`: links, the active table-of-contents entry, step numbers. */
   accent?: string
+  /** `--pg-background`. */
   background?: string
-  /** Body text. */
+  /** `--pg-text`: body text. */
   text?: string
-  /** Secondary text: captions, the table of contents. */
+  /** `--pg-muted-text`: secondary text, such as captions and the table of contents. */
   mutedText?: string
-  /** Panels: callouts, figures, the code chips. */
+  /** `--pg-surface` and `--pg-surface-muted`: panels, callouts, figures, table heads, code chips. */
   surface?: string
+  /** `--pg-border`. */
   border?: string
-  /** Corner radius of panels and figures, e.g. `12px`. */
+  /** `--pg-radius`: corners of panels and figures, e.g. `12px`. */
   radius?: string
-  /** Font stack, e.g. `"Inter", system-ui, sans-serif`. */
+  /** `--pg-font`: font stack, e.g. `"Inter", system-ui, sans-serif`. Unset, the admin's font. */
   font?: string
 }
+
+/**
+ * Which parts of the bundled stylesheet the page loads.
+ * - `'all'`: tokens, chapter text rules and the default primitives' utilities;
+ * - `'base'`: tokens and chapter text rules (`.guide-prose`, `.guide-table`, `.guide-muted`), for a
+ *   preset that replaces every primitive and styles them itself;
+ * - `'none'`: nothing; the preset styles the chapter text too.
+ */
+export type GuideStylesheet = 'all' | 'base' | 'none'
 
 export type GuideOptions = {
   disabled?: boolean
@@ -237,6 +246,8 @@ export type GuideOptions = {
   figures?: Partial<Record<FigureId, GuideFigureSource>>
   /** Colour and shape tokens. */
   theme?: GuideTheme
+  /** Parts of the bundled stylesheet to load. Default `'all'`. */
+  stylesheet?: GuideStylesheet
   /** Component paths (`'@/components/guide#Callout'`) that replace the default primitives. */
   components?: Partial<Record<GuidePrimitiveName, string>>
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useConfig, useTranslation } from '@payloadcms/ui'
+import { Link, useConfig, useTranslation } from '@payloadcms/ui'
 import { usePathname } from 'next/navigation'
 import { formatAdminURL } from 'payload/shared'
 
@@ -21,9 +21,10 @@ export const GuideNavLink = ({ path, label }: GuideNavLinkProps) => {
   const active = pathname === href
 
   return (
-    <a aria-current={active ? 'page' : undefined} className={`nav__link${active ? ' active' : ''}`} href={href} id="nav-guide">
+    // Payload's Link (next/link) navigates inside the admin instead of reloading it, like the other nav links
+    <Link aria-current={active ? 'page' : undefined} className={`nav__link${active ? ' active' : ''}`} href={href} id="nav-guide" prefetch={false}>
       {active && <div className="nav__link-indicator"/>}
       <span className="nav__link-label">{localize(label, i18n.language)}</span>
-    </a>
+    </Link>
   )
 }

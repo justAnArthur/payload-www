@@ -11,7 +11,7 @@ import { builtInChapters } from '../chapters'
 import { resolveChapters } from '../chapters/resolve'
 import { ASSETS_ENDPOINT, PACKAGE_NAME, ROOT_CLASS } from '../constants'
 import { bundledFigures } from '../generated/figures'
-import { guideStyles } from '../generated/styles'
+import { guideBaseStyles, guidePrimitiveStyles } from '../generated/styles'
 import { localize, strings, toGuideLanguage } from '../i18n'
 import { PRIMITIVE_NAMES, type ResolvedGuideOptions, themeStyle } from '../options'
 import { readSiteInfo } from '../siteInfo'
@@ -60,7 +60,7 @@ const renderContent = (
   if (typeof content === 'function') return content(ctx)
   if (typeof content === 'string') {
     const Content = fromImportMap<ComponentType<GuideChapterContentProps>>(importMap, content, `chapter "${chapterId}" content`)
-    return <Content guideLanguage={ctx.guideLanguage} language={ctx.language} site={ctx.site}/>
+    return <Content {...ctx}/>
   }
   return content
 }
@@ -72,11 +72,15 @@ export const GuideView = async ({ initPageResult, params, searchParams }: AdminV
   const options = payload.config.custom?.guide as ResolvedGuideOptions | undefined
   if (!options) throw new Error(`${PACKAGE_NAME}: GuideView is mounted but guidePlugin() is not in the config's plugins.`)
 
-  // custom admin views are public unless they check the user themselves
+  // Payload skips its admin-access redirect for custom views, so the view does it: no user goes to
+  // the login, a user who may not use the admin (another auth collection, `access.admin` false) to
+  // the unauthorized page
+  const { login, unauthorized } = payload.config.admin.routes
   if (!req.user) {
     const here = formatAdminURL({ adminRoute, path: options.path })
-    redirect(`${formatAdminURL({ adminRoute, path: '/login' })}?redirect=${encodeURIComponent(here)}`)
+    redirect(`${formatAdminURL({ adminRoute, path: login })}?redirect=${encodeURIComponent(here)}`)
   }
+  if (!permissions.canAccessAdmin) redirect(formatAdminURL({ adminRoute, path: unauthorized }))
 
   const language = req.i18n.language
   const guideLanguage = toGuideLanguage(language)
@@ -91,7 +95,11 @@ export const GuideView = async ({ initPageResult, params, searchParams }: AdminV
       // a label may be a React element; the guide only shows text
       return typeof translated === 'string' && translated ? translated : fallback
     },
-    (hidden) => (typeof hidden === 'function' ? Boolean(hidden({ user: req.user })) : hidden === true)
+    // what the nav shows (`admin.hidden` evaluated for this user) and what the user may read
+    ({ kind, slug }) =>
+      kind === 'collection'
+        ? Boolean(visibleEntities.collections.includes(slug) && permissions.collections?.[slug]?.read)
+        : Boolean(visibleEntities.globals.includes(slug) && permissions.globals?.[slug]?.read)
   )
 
   const ui = resolveUI(options, payload.importMap)
@@ -124,7 +132,8 @@ export const GuideView = async ({ initPageResult, params, searchParams }: AdminV
       user={req.user || undefined}
       visibleEntities={visibleEntities}
     >
-      <style href={PACKAGE_NAME} precedence="default">{guideStyles}</style>
+      {options.stylesheet !== 'none' && <style href={`${PACKAGE_NAME}/base`} precedence="default">{guideBaseStyles}</style>}
+      {options.stylesheet === 'all' && <style href={`${PACKAGE_NAME}/primitives`} precedence="default">{guidePrimitiveStyles}</style>}
       <Gutter>
         <div className={ROOT_CLASS} lang={language} style={themeStyle(options.theme) as CSSProperties}>
           <GuideLayout

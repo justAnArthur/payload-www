@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { builtInChapters } from '../src/chapters'
+import { BUILT_IN_CHAPTER_IDS } from '../src/constants'
 import { resolveChapters } from '../src/chapters/resolve'
 import { localize, toGuideLanguage } from '../src/i18n'
 import { guidePlugin } from '../src/index'
@@ -56,9 +57,14 @@ describe('resolveChapters', () => {
     })).toEqual(['welcome', 'basics', 'site', 'pages', 'catalog', 'products', 'publishing', 'translations', 'seo', 'users', 'contacts'])
   })
 
-  it('fails on an unknown anchor and on duplicate ids', () => {
-    expect(() => ids({ chapters: [{ id: 'a', title: 'A', content: 'x#Y', position: { after: 'nope' } }] })).toThrow(/"nope"/)
-    expect(() => ids({ chapters: [{ id: 'a', title: 'A', content: 'x#Y' }, { id: 'a', title: 'B', content: 'x#Y' }] })).toThrow(/two chapters/)
+  it('places a chapter next to a built-in that this site or reader does not get', () => {
+    // no upload collection, so no media chapter: "after media" still lands between pages and publishing
+    expect(ids({ chapters: [{ id: 'gallery', title: 'Gallery', content: 'x#Y', position: { after: 'media' } }] }))
+      .toEqual(['basics', 'site', 'pages', 'gallery', 'publishing', 'translations', 'seo', 'users'])
+  })
+
+  it('lists the built-ins in the order of BUILT_IN_CHAPTER_IDS', () => {
+    expect(builtInChapters.map(({ id }) => id)).toEqual([...BUILT_IN_CHAPTER_IDS])
   })
 })
 
@@ -74,16 +80,34 @@ describe('resolveOptions', () => {
     expect(() => resolveOptions({ theme: { accent: 'red; background: url(x)' } })).toThrow(/theme.accent/)
     expect(() => resolveOptions({ theme: { colour: 'red' } as never })).toThrow(/not a theme token/)
     expect(() => resolveOptions({ chapters: [{ id: 'Has Space', title: 'x', content: 'x#Y' }] })).toThrow(/chapter id/)
+    expect(() => resolveOptions({ builtInChapters: { faq: false } as never })).toThrow(/not a built-in chapter/)
+  })
+
+  it('rejects duplicate chapter ids and unknown anchors at startup', () => {
+    const chapter = { title: 'x', content: 'x#Y' }
+    expect(() => resolveOptions({ chapters: [{ id: 'a', ...chapter }, { id: 'a', ...chapter }] })).toThrow(/two chapters have the id "a"/)
+    expect(() => resolveOptions({ chapters: [{ id: 'a', ...chapter, position: { after: 'nope' } }] })).toThrow(/"nope"/)
+    expect(() => resolveOptions({ chapters: [{ id: 'a', ...chapter, position: { after: 'a' } }] })).toThrow(/relative to "a"/)
+    // an anchor must be listed before the chapter that uses it
+    expect(() => resolveOptions({ chapters: [{ id: 'a', ...chapter, position: { after: 'b' } }, { id: 'b', ...chapter }] })).toThrow(/"b"/)
+    expect(() => resolveOptions({ chapters: [{ id: 'a', ...chapter, position: 'middle' as never }] })).toThrow(/invalid position/)
+    expect(() => resolveOptions({ chapters: [{ id: 'b', ...chapter }, { id: 'a', ...chapter, position: { before: 'b' } }, { id: 'c', ...chapter, position: { after: 'forms' } }] })).not.toThrow()
   })
 
   it('maps the theme to the tokens the stylesheet reads', () => {
     expect(themeStyle({ accent: 'teal', surface: '#fff', radius: '4px', font: 'Inter' })).toEqual({
-      '--brand': 'teal',
-      '--card': '#fff',
-      '--muted': '#fff',
-      '--guide-radius': '4px',
-      '--guide-font': 'Inter'
+      '--pg-accent': 'teal',
+      '--pg-surface': '#fff',
+      '--pg-surface-muted': '#fff',
+      '--pg-radius': '4px',
+      '--pg-font': 'Inter'
     })
+  })
+
+  it('checks the stylesheet option', () => {
+    expect(resolveOptions().stylesheet).toBe('all')
+    expect(resolveOptions({ stylesheet: 'base' }).stylesheet).toBe('base')
+    expect(() => resolveOptions({ stylesheet: 'some' as never })).toThrow(/stylesheet/)
   })
 
   it('collects component paths from chapter content in every language', () => {

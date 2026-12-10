@@ -76,12 +76,17 @@ describe('readSiteInfo', () => {
     expect(site.defaultLocale).toBeUndefined()
   })
 
-  it('asks the caller about `admin.hidden` functions', () => {
-    const hiddenFn = () => true
-    const config = { ...baseConfig, collections: [{ slug: 'pages', admin: { hidden: hiddenFn }, fields: [] }] }
-    const all = readSiteInfo(config as unknown as Parameters<typeof readSiteInfo>[0], translate)
-    expect(all.collections).toHaveLength(1)
-    const filtered = readSiteInfo(config as unknown as Parameters<typeof readSiteInfo>[0], translate, (hidden) => typeof hidden === 'function')
-    expect(filtered.collections).toHaveLength(0)
+  it('lists only what the caller lets the reader see, and drops chapters that depend on the rest', () => {
+    const config = baseConfig as unknown as Parameters<typeof readSiteInfo>[0]
+    const readable = new Set(['collection:pages', 'global:footer'])
+    const site = readSiteInfo(config, translate, ({ kind, slug }) => readable.has(`${kind}:${slug}`))
+    expect(site.collections.map(({ slug }) => slug)).toEqual(['pages'])
+    expect(site.globals.map(({ slug }) => slug)).toEqual(['footer'])
+    expect(site.formSubmissions).toBe(false)
+  })
+
+  it('never lists Payload internals, even when the filter allows everything', () => {
+    const site = readSiteInfo(baseConfig as unknown as Parameters<typeof readSiteInfo>[0], translate, () => true)
+    expect(site.collections.map(({ slug }) => slug)).toEqual(['pages', 'media', 'secrets', 'form-submissions'])
   })
 })

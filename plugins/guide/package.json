@@ -35,6 +35,12 @@
         "default": "./dist/client.js"
       }
     },
+    "./ui": {
+      "import": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "license": "MIT",

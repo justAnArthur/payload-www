@@ -5,6 +5,9 @@ import type { SiteEntity, SiteInfo } from './types'
 /** Payload label shapes: a string, a per-language map, or a function of `t`. */
 export type LabelTranslator = (label: unknown, fallback: string) => string
 
+/** Whether a collection or global is listed; `hidden` is its `admin.hidden` as configured. */
+export type SiteEntityFilter = (entity: { kind: 'collection' | 'global'; slug: string; hidden: unknown }) => boolean
+
 type AnyField = {
   type?: string
   name?: string
@@ -50,22 +53,23 @@ const humanize = (slug: string) => {
 /**
  * What the "Your website" chapter shows, read from the sanitized config.
  *
- * Hidden entities (`admin.hidden: true`) and Payload's internal ones (`payload-*`) are left out.
- * `admin.hidden` given as a function depends on the user, so it is evaluated by the caller through
- * `isHidden`; without one such entities are listed.
+ * Payload's internal entities (`payload-*`) are always left out. The rest are listed when
+ * `isVisible` says so; the default hides only `admin.hidden: true`. The admin view passes the
+ * signed-in user's visible entities and read permissions, so the page never names a collection or
+ * global the reader cannot open.
  */
 export const readSiteInfo = (
   config: Pick<SanitizedConfig, 'collections' | 'globals' | 'localization' | 'custom' | 'admin'>,
   translate: LabelTranslator,
-  isHidden: (hidden: unknown) => boolean = (hidden) => hidden === true
+  isVisible: SiteEntityFilter = ({ hidden }) => hidden !== true
 ): SiteInfo => {
   const translator = (config.custom?.translator ?? undefined) as TranslatorCustom | undefined
   const translatorEnabled = Boolean(translator && !translator.disabled)
   const translatedCollections = new Set(translatorEnabled ? translator?.collections ?? [] : [])
   const translatedGlobals = new Set(translatorEnabled ? translator?.globals ?? [] : [])
 
-  const visible = (entity: EntityConfig) =>
-    !entity.slug.startsWith('payload-') && !isHidden(entity.admin?.hidden)
+  const visible = (kind: 'collection' | 'global') => (entity: EntityConfig) =>
+    !entity.slug.startsWith('payload-') && isVisible({ kind, slug: entity.slug, hidden: entity.admin?.hidden })
 
   const toEntity = (entity: EntityConfig, label: unknown, translated: Set<string>): SiteEntity => {
     const group = entity.admin?.group
@@ -81,11 +85,11 @@ export const readSiteInfo = (
   }
 
   const collections = ((config.collections ?? []) as unknown as EntityConfig[])
-    .filter(visible)
+    .filter(visible('collection'))
     .map((collection) => toEntity(collection, collection.labels?.plural, translatedCollections))
 
   const globals = ((config.globals ?? []) as unknown as EntityConfig[])
-    .filter(visible)
+    .filter(visible('global'))
     .map((global) => toEntity(global, global.label, translatedGlobals))
 
   const localization = config.localization || undefined
@@ -96,7 +100,7 @@ export const readSiteInfo = (
       }))
     : []
 
-  const allSlugs = new Set(((config.collections ?? []) as unknown as EntityConfig[]).map(({ slug }) => slug))
+  const visibleSlugs = new Set(collections.map(({ slug }) => slug))
 
   return {
     collections,
@@ -111,7 +115,7 @@ export const readSiteInfo = (
       review: translatorEnabled && (translator?.review ?? true)
     },
     ...(config.admin?.user ? { userCollection: config.admin.user } : {}),
-    forms: allSlugs.has('forms'),
-    formSubmissions: allSlugs.has('form-submissions')
+    forms: visibleSlugs.has('forms'),
+    formSubmissions: visibleSlugs.has('form-submissions')
   }
 }

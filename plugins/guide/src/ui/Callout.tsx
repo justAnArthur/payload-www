@@ -10,7 +10,7 @@ const TONE: Record<GuideCalloutTone, { box: string; icon: string; glyph: string 
 export const Callout = ({ tone, title, children }: GuideCalloutProps) => {
   const style = TONE[tone]
   return (
-    <aside className={`flex gap-3 rounded-[var(--guide-radius)] border px-4 py-3 ${style.box}`} role="note">
+    <aside className={`flex gap-3 rounded-[var(--pg-radius)] border px-4 py-3 ${style.box}`} role="note">
       <span aria-hidden className={`mt-[3px] grid size-5 shrink-0 place-items-center rounded-full text-[12px] font-bold leading-none ${style.icon}`}>
         {style.glyph}
       </span>
