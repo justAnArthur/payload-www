@@ -17,9 +17,14 @@ type Args = {
   reviewedBy?: string
 }
 
-const isUniqueViolation = (error: unknown) =>
-  error instanceof ValidationError &&
-  error.data.errors.some(({ path }) => path === 'entity' || path === 'locale')
+const INDEX_FIELDS = new Set(['entity', 'locale'])
+
+/** sqlite names one column of the composite index (`entity`); postgres reads the key from the
+ *  constraint detail, so the path is the whole key (`entity, locale`) */
+const isIndexPath = (path: string) => path.split(',').map((part) => part.trim()).every((part) => INDEX_FIELDS.has(part))
+
+export const isUniqueViolation = (error: unknown) =>
+  error instanceof ValidationError && error.data.errors.some(({ path }) => isIndexPath(path))
 
 export const upsertTranslationStatus = async (
   req: PayloadRequest,
