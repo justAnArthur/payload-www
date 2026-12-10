@@ -155,6 +155,11 @@ Rows that line up are matched by position: `untranslated` fills an empty field o
 row sits at that index and replaces text still holding the source copy; `all` also re-translates
 the rest of its text.
 
+The editor's translate dialog works on the form, not the stored document, and saves nothing: its
+*only empty fields* button fills every empty field, including those in rows the locale already has
+that line up with the source, and keeps every value already set. The editor sees the result before
+saving. Its other button re-translates everything, like `all`.
+
 The review view counts as missing exactly the fields an `untranslated` job (what the bulk fix runs)
 would fill, so a bulk action never re-queues a document no job can change.
 

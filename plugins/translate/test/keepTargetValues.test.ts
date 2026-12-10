@@ -206,6 +206,26 @@ describe('a localized array or blocks field the target locale already has rows i
     expect(target).toEqual(before)
   })
 
+  it("fills empty leaves in rows that line up for the editor's empty-fields button, and keeps set values", () => {
+    const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: 5 }, { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }] }
+    const values: ValueToTranslate[] = []
+    traverseFields({
+      ...translateModeArgs('missing'),
+      fillOwnRows: true,
+      dataFrom: { layout: [{ id: 'en1', blockType: 'hero', title: 'Welcome', image: 4 }, { id: 'en2', blockType: 'offices', heading: 'Offices' }] },
+      fields: layoutFields,
+      translatedData: target,
+      valuesToTranslate: values,
+      syncedValues: { count: 0 }
+    })
+    values.forEach((each) => each.onTranslate(`T(${each.value})`))
+
+    expect(target.layout).toEqual([
+      { id: 'cs1', blockType: 'hero', title: 'T(Welcome)', image: 5 },
+      { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }
+    ])
+  })
+
   it('fills empty leaves and keeps set values in rows that line up, in untranslated and all mode', () => {
     for (const mode of ['untranslated', 'all'] as const) {
       const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: 5 }] }

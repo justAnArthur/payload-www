@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   did: it copies and translates the source rows only into a target locale that has none.
   `untranslated` and `all` still fill empty fields in rows that line up; run `untranslated` for a
   field added to a block later.
+  The editor's *only empty fields* button keeps filling them: it sends the new `fillOwnRows`
+  option with `missing`, since the editor sees the result before saving. A publish never sets it.
 
 - **`missing` mode (the default, and what every publish runs) overwrote existing translations.**
   Its contract is "fill only empty fields; never touch a value the target locale already has,
