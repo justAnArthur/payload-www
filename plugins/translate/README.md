@@ -132,6 +132,7 @@ is neither shown nor written.
 | Slug the target already has (`''` included) | kept | kept | kept |
 | Localized select, checkbox, radio, number, date, code, email, point, upload, relationship, URL/email/number-only text, and rich text with no text to translate | copied from the source only when the target has none | same | same |
 | JSON keys and non-text JSON values only the target has | kept | kept | kept |
+| Field marked `custom: { translator: { skip: true } }` | never translated or copied, see [Keeping a field out of translation](#keeping-a-field-out-of-translation) | same | same |
 | Localized array or blocks field, target has no rows | built from the source and translated | same | same |
 | Localized array or blocks field, target rows line up with the source (same count and, for blocks, the same block type at each index) | **left alone**, empty fields in the rows included | their fields follow the rules above: empty ones are filled | same |
 | Localized array or blocks field, target rows don't line up | **left alone**, and not counted in the review view | same | same |
@@ -162,6 +163,37 @@ saving. Its other button re-translates everything, like `all`.
 
 The review view counts as missing exactly the fields an `untranslated` job (what the bulk fix runs)
 would fill, so a bulk action never re-queues a document no job can change.
+
+## Keeping a field out of translation
+
+Some localized fields hold a value that belongs to one locale's site rather than copy: a GA4
+measurement ID, a contact email or phone, a URL, map coordinates, an external ID. Copying the
+source's value into other locales would be wrong (every domain would report to the source's GA4
+property), so mark such a field on its config:
+
+```ts
+{
+  name: 'ga4MeasurementId',
+  type: 'text',
+  localized: true,
+  custom: { translator: { skip: true } }
+}
+```
+
+A skipped field is left out of everything the translator does, in every mode and from every entry
+point (auto-translate on publish, the bulk actions, the editor's translate dialog):
+
+- its value is never translated, and never copied from the source, not even into an empty target;
+- the value a locale already has is kept, and an empty one stays empty;
+- the review view doesn't list it, so an empty target doesn't count as missing or lower the
+  coverage, and changing it in the source doesn't mark the document as changed.
+
+It works on any field type and on a tab. On a group, array, blocks, row, collapsible or tab it
+covers every field inside. When a locale has no rows of a localized array or blocks field yet,
+the rows built for it from the source leave the skipped fields out, so a skipped field there must
+not be `required`, or the save fails as invalid data.
+
+`custom: { translatorSkip: true }`, an older undocumented spelling, still works.
 
 ## How it works under the hood
 

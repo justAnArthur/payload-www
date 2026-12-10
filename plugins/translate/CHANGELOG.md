@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Field-level opt-out: `custom: { translator: { skip: true } }` on a field or tab keeps it out of
+  translation in every mode and path (auto-translate, bulk, the editor dialog). Its value is never
+  translated or copied from the source, rows built for a new locale leave it out, and the review
+  view doesn't count it. Meant for per-locale identifiers such as a GA4 measurement ID, emails,
+  phones, URLs and coordinates. The older `custom: { translatorSkip: true }` (text fields only)
+  still works and now covers every field type.
 - `slugNamespaces` option: groups of collections that share one URL namespace, e.g.
   `[['pages', 'posts']]` when both live at `/<slug>`. A translated slug is checked for a clash
   against every collection in its group, not only its own. The default keeps the current

@@ -1,6 +1,8 @@
 import ObjectID from 'bson-objectid'
-import type { Field } from 'payload'
+import type { Field, Tab } from 'payload'
 import { tabHasName } from 'payload/shared'
+
+import { isSkipped } from './isSkipped'
 
 import { hasText } from '../utils/hasText'
 import { isEmpty } from '../utils/isEmpty'
@@ -54,6 +56,11 @@ type TraverseArgs = {
    * was never saved. `sibling` follows the walk. without it, `translatedData` decides
    */
   stored?: StoredTarget
+  /**
+   * the target rows were cloned from the source here: a skipped field in them holds the source
+   * value, which must not reach the target, so it is removed
+   */
+  clearSkipped?: boolean
 
   _options?: {
     additionalTraverseRichText?: Parameters<typeof traverseRichText>[0]['additionalTraverseRichText']
@@ -82,6 +89,20 @@ const sameShape = (from: Row[], existing: Row[], isBlocks: boolean) =>
   existing.length === from.length &&
   (!isBlocks || existing.every((row, index) => row.blockType === from[index].blockType))
 
+/** removes, from data cloned off the source, what a skipped layout field (row, collapsible, unnamed group) lays out */
+const clearFields = (fields: Field[], data: Record<string, unknown>) => {
+  for (const field of fields) {
+    if ('name' in field && field.name) delete data[field.name]
+    else if ('fields' in field) clearFields(field.fields, data)
+    else if (field.type === 'tabs') field.tabs.forEach((tab) => clearTab(tab, data))
+  }
+}
+
+const clearTab = (tab: Tab, data: Record<string, unknown>) => {
+  if (tabHasName(tab)) delete data[tab.name]
+  else clearFields(tab.fields, data)
+}
+
 export const traverseFields = (args: TraverseArgs) => {
   const {
     dataFrom,
@@ -97,6 +118,7 @@ export const traverseFields = (args: TraverseArgs) => {
     syncedValues,
     onField,
     stored,
+    clearSkipped,
     _options
   } = args
   const { additionalTraverseRichText } = _options ?? {}
@@ -139,9 +161,23 @@ export const traverseFields = (args: TraverseArgs) => {
     traverseFields({ ...args, siblingDataFrom, siblingDataTranslated, ...overrides })
 
   for (const field of fields) {
+    // a skipped field is the target locale's own value (an id, an email, a url): no mode
+    // translates or copies it, and the review view never sees it
+    if (isSkipped(field)) {
+      if (clearSkipped && 'name' in field && field.name) delete siblingDataTranslated[field.name]
+      else if (clearSkipped && 'fields' in field) clearFields(field.fields, siblingDataTranslated)
+      else if (clearSkipped && field.type === 'tabs') field.tabs.forEach((tab) => clearTab(tab, siblingDataTranslated))
+      continue
+    }
+
     switch (field.type) {
       case 'tabs':
         for (const tab of field.tabs) {
+          if (isSkipped(tab)) {
+            if (clearSkipped) clearTab(tab, siblingDataTranslated)
+            continue
+          }
+
           const hasName = tabHasName(tab)
 
           const tabDataFrom = hasName
@@ -238,7 +274,7 @@ export const traverseFields = (args: TraverseArgs) => {
         // a non-localized array shares its rows with every locale; only localized leaves inside differ
         if (!localized) {
           const rows = current.length ? current : structuredClone(rowsFrom)
-          walk(rows, storedRows)
+          walk(rows, storedRows, current.length ? {} : { clearSkipped: true })
           siblingDataTranslated[field.name] = rows
           break
         }
@@ -248,7 +284,7 @@ export const traverseFields = (args: TraverseArgs) => {
         if (storedRows.length === 0) {
           const rows = buildLocalizedRows(rowsFrom, isBlocks)
           syncedValues.count++
-          walk(rows, undefined, { emptyOnly: false, retranslateIdentical: false })
+          walk(rows, undefined, { emptyOnly: false, retranslateIdentical: false, clearSkipped: true })
           siblingDataTranslated[field.name] = rows
           break
         }
@@ -361,7 +397,6 @@ export const traverseFields = (args: TraverseArgs) => {
 
       case 'text':
       case 'textarea': {
-        if (field.custom && typeof field.custom === 'object' && field.custom.translatorSkip) break
         if (!(field.localized || localizedParent)) break
         if (field.name === 'blockName' || field.name === 'id') break
 
