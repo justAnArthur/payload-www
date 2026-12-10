@@ -91,13 +91,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **The translate modal and its buttons are styled with no host setup.** Bun moved the CSS the
   client components import into `dist/client.css` and dropped the import from `dist/client.js`,
-  so a host that didn't import `client.css` itself got a see-through modal laid over
-  the page and the AI Translate button stacked above Publish. The built client entry now imports
-  its own `client.css`, as `@payloadcms/ui` does, and the build fails if extracted CSS has no entry
-  to import it. The modal now matches Payload's confirmation modal (blurred backdrop, centred
-  panel, a visible close icon) in the admin's theme tokens, light and dark. A host that already
-  imports `@justanarthur/payload-plugin-translator/client.css` can drop the import; keeping it is
-  harmless.
+  so a host that didn't import `client.css` itself got a see-through modal laid over the page and
+  the AI Translate button stacked above Publish. A post-build step now makes the client entry
+  import its own `client.css`, as `@payloadcms/ui` does, and fails the build if extracted CSS has
+  no entry to import it. The modal now matches Payload's confirmation modal (blurred backdrop,
+  centred panel, a visible close icon) in the admin's theme tokens, light and dark. A host that
+  already imports `@justanarthur/payload-plugin-translator/client.css` can drop the import;
+  keeping it is harmless.
 
 - **The translations detail view renders again** (regression in 3.4.0): the per-entity review
   loader stripped the field rows from every locale's result the way the overview does, so

@@ -1,35 +1,40 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { basename } from 'node:path'
+/**
+ * Post-build step. Bun moves the CSS a module imports into `<entry>.css` and drops the import from
+ * `<entry>.js`, so a host renders the components unstyled unless it imports that file itself. This
+ * puts the import back, the way `@payloadcms/ui` ships its own styles: the host's bundler loads them
+ * with the component.
+ *
+ * It runs after bunup, not as a bunup plugin: bunup's own `use-client` step runs after every plugin
+ * and is what hoists `"use client"` to the top of the entry, so only then is the directive in place.
+ */
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 
-import type { BuildOutputFile, BunupPlugin } from 'bunup'
-
-const DIRECTIVE = /^(["'])use (client|server)\1;?[ \t]*\r?\n/
+const LEADING_DIRECTIVE = /^(["'])use (client|server)\1;?[ \t]*\r?\n/
+const ANY_DIRECTIVE = /^[ \t]*(["'])use (client|server)\1;?[ \t]*$/m
 
 /** Imports `cssFile` from an entry's code, after its `use client` directive, which must stay first. */
 export const addCssImport = (code: string, cssFile: string): string => {
   const line = `import "./${cssFile}";\n`
   if (code.includes(line)) return code
-  const directive = code.match(DIRECTIVE)?.[0] ?? ''
-  return directive + line + code.slice(directive.length)
+  const directive = code.match(LEADING_DIRECTIVE)?.[0]
+  // a directive after a banner or comment: an import above it would stop it being a directive
+  if (!directive && ANY_DIRECTIVE.test(code)) {
+    throw new Error(`link-extracted-css: the entry importing ${cssFile} has a directive that isn't on its first line`)
+  }
+  return (directive ?? '') + line + code.slice(directive?.length ?? 0)
 }
 
-/** Makes each emitted `<entry>.js` import the `<entry>.css` bun extracted from it; throws if there's no such entry. */
-export const linkCssFiles = async (files: Pick<BuildOutputFile, 'fullPath' | 'pathRelativeToOutdir'>[]) => {
-  for (const css of files.filter((file) => file.fullPath.endsWith('.css'))) {
-    const entry = css.fullPath.replace(/\.css$/, '.js')
-    const code = await readFile(entry, 'utf8').catch(() => {
-      throw new Error(`link-extracted-css: ${css.pathRelativeToOutdir} has no entry ${basename(entry)} to import it`)
+/** Makes each `<entry>.js` in `dir` import the `<entry>.css` next to it; throws if a stylesheet has no entry. */
+export const linkExtractedCss = async (dir: string) => {
+  for (const cssFile of (await readdir(dir)).filter((name) => name.endsWith('.css'))) {
+    const entry = join(dir, cssFile.replace(/\.css$/, '.js'))
+    const code = await readFile(entry, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      throw new Error(`link-extracted-css: ${cssFile} has no entry ${basename(entry)} to import it`, { cause: error })
     })
-    await writeFile(entry, addCssImport(code, basename(css.fullPath)))
+    await writeFile(entry, addCssImport(code, cssFile))
   }
 }
 
-/**
- * Bun moves the CSS a module imports into `<entry>.css` and drops the import from `<entry>.js`, so a
- * host renders the components unstyled unless it imports that file itself. This puts the import back,
- * the way `@payloadcms/ui` ships its own styles: the host's bundler loads them with the component.
- */
-export const linkExtractedCss = (): BunupPlugin => ({
-  name: 'link-extracted-css',
-  hooks: { onBuildDone: ({ files }) => linkCssFiles(files) }
-})
+if (import.meta.main) await linkExtractedCss(join(import.meta.dir, '../dist'))
