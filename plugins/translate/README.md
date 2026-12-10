@@ -87,7 +87,7 @@ export const myResolver: TranslateResolver = {
 | `autoTranslate` | `boolean`           | no       | Default `true`. Only controls the afterChange hook that translates a document when it is published in the default locale. Set `false` to stop translating on publish; the translate jobs stay registered while `review` is on, so bulk translation from the review view still works. |
 | `autoTranslateMode` | `'missing' \| 'untranslated' \| 'all'` | no | Default `'missing'`: a publish in the default locale fills empty fields in other locales and never changes a value the target already has, slugs included. `'untranslated'` also replaces text that still holds the source copy. `'all'` re-translates all text. See [What each mode changes](#what-each-mode-changes). |
 | `languageDetection` | `boolean`       | no       | Default `true`. The review view flags translated fields written in another locale's language, and `untranslated` mode re-translates them. |
-| `staleJobMinutes` | `number`          | no       | Default `15`. A translate job still marked running with no progress for this many minutes counts as dead (e.g. killed by a function timeout) and is cancelled, so its locales can be queued again. Set it above your job runner's longest run, e.g. the function's `maxDuration`. See [Stuck jobs](#stuck-jobs). |
+| `staleJobMinutes` | `number`          | no       | Default `15`. A translate job still marked running with no progress for this many minutes counts as dead (e.g. killed by a function timeout) and is cancelled, so its locales can be queued again. A running task refreshes its job a few times per this period. See [Stuck jobs](#stuck-jobs). |
 | `slugNamespaces` | `CollectionSlug[][]` | no     | Groups of collections that share one URL namespace, e.g. `[['pages', 'posts']]` when both live at `/<slug>`. A translated slug is checked for a clash against every collection in its group. Default: each collection is checked only against itself. Startup fails if a group names a missing collection, a collection without a top-level `slug` field, or a collection twice. |
 | `review`      | `boolean`             | no       | Default `true`. Adds the `/admin/translations` review view, its endpoints and the hidden `translation-status` collection (needs a migration on postgres). Also registers the translate jobs, see [Running the translate jobs](#running-the-translate-jobs). |
 | `disabled`    | `boolean`             | no       | Skip the plugin entirely (no overrides, no jobs). Useful in tests.    |
@@ -116,15 +116,22 @@ It is called for every node without a `text` property, including `block` and `in
 
 ## What each mode changes
 
+"The target has a value" means the database stores one for that locale. Payload's afterRead fills
+a field's `defaultValue` into a locale that was never saved; the translator reads the stored
+document (`payload.db`) instead, so such a locale gets the source's values. Once a locale was
+saved, by an editor or a translation, Payload stores its defaults too, and they are its own.
+
 | | `missing` (default) | `untranslated` | `all` |
 |---|---|---|---|
 | Empty text, rich text, json string | translated | translated | translated |
 | Text the target already has | kept | replaced if it is still the source copy or in another locale's language | re-translated |
+| Rich text the target has, including one holding only images or blocks | kept | as text | as text |
 | Slug the target already has (`''` included) | kept | kept | kept |
-| Localized select, checkbox, radio, number, date, code, email, point, upload, relationship, and URL/email/number-only text | copied from the source only when the target's is empty | same | same |
+| Localized select, checkbox, radio, number, date, code, email, point, upload, relationship, URL/email/number-only text, and rich text with no text to translate | copied from the source only when the target has none | same | same |
 | JSON keys and non-text JSON values only the target has | kept | kept | kept |
 | Localized array or blocks field, target has no rows | built from the source and translated | same | same |
-| Localized array or blocks field, target has rows | **left alone entirely** | rows that line up with the source (same count and, for blocks, the same block type at each index) are walked by position; nothing else changes | same as `untranslated`, but their text is re-translated |
+| Localized array or blocks field, target rows line up with the source (same count and, for blocks, the same block type at each index) | their fields follow the rules above: empty ones are filled | same | same |
+| Localized array or blocks field, target rows don't line up | **left alone**, and not counted in the review view | same | same |
 
 A non-localized value is shared by every locale, so it is never in question.
 
@@ -132,11 +139,14 @@ Target rows of a localized array or blocks field have their own ids and no link 
 row, so the translator can't tell a row the target locale added on purpose (an extra nav link,
 legal link or office) from an out-of-date one. That is why no mode adds, drops or reorders rows
 the target locale already has: when the source gains a row, add its translation in that locale
-yourself, or empty the field in that locale and translate it again. The review view still lists
-the fields of such rows by position, so a gap there shows as missing.
+yourself, or empty the field in that locale and translate it again.
 
-`all` works by position: in rows that line up, it re-translates the text of whichever target row
-sits at that index. If a locale replaced a row while keeping the count, use `untranslated` instead.
+Rows that line up are matched by position: `missing` fills an empty field of whichever target row
+sits at that index, and `all` re-translates its text. If a locale replaced a row while keeping the
+count, prefer `untranslated`, which only replaces text still holding the source copy.
+
+The review view counts as missing exactly the fields a job would fill, so a bulk action never
+re-queues a document no job can change.
 
 ## How it works under the hood
 
@@ -231,15 +241,22 @@ stays marked `processing` for good. Payload's runner only picks jobs that are no
 Payload 3.x has no timeout for running jobs, so nothing would ever run or fail it, and the review
 view would keep counting it as pending and never queue its locales again.
 
-The translator cancels such jobs with Payload's own `payload.jobs.cancel`. A translate job counts
-as stuck when it is still processing and its row has not changed for `staleJobMinutes` (default
-15). A running job writes to its row when it starts and after each locale, so this is the time
-since its last progress. It happens whenever the review view loads its job counts, before a bulk
-action reads which locales are pending, and before *Run a batch now*. The cancelled job shows as
-failed, each of its locales gets the failure `stopped: the job made no progress for over N
-minutes …` in the review view, and the next bulk action or publish queues them again.
+The translator cancels such jobs with Payload's own `payload.jobs.cancel`:
 
-A host that runs jobs from its own cron can do the same first:
+- **When**: a translate job counts as stuck when it is still processing and its row has not
+  changed for `staleJobMinutes` (default 15). Payload writes the row when it picks the job up and
+  after each locale, and while a locale is being translated the task refreshes `updatedAt` a few
+  times per `staleJobMinutes`. A dead run stops refreshing it; a slow live one doesn't.
+- **Where**: in Payload's `GET /api/payload-jobs/run` endpoint, before Payload runs the queue.
+  Payload has no hook before jobs run, so the translator wraps that endpoint through
+  `jobsCollectionOverrides`; it cancels only for a caller `jobs.access.run` allows. A host whose
+  cron calls the endpoint (e.g. a Vercel cron) recovers with no one in the admin. It also runs
+  before a bulk action and before *Run a batch now*. Loading the review view only reads.
+- **Result**: the cancelled job shows as failed. Each locale it had not finished gets the failure
+  `stopped: the job made no progress for over N minutes …` in the review view; locales it
+  finished keep their result. The next bulk action or publish queues them again.
+
+A host that runs jobs another way (`jobs.autoRun`, or its own `payload.jobs.run`) cancels first:
 
 ```ts
 import { cancelStaleTranslateJobs } from '@justanarthur/payload-plugin-translator/jobs'
@@ -248,9 +265,18 @@ await cancelStaleTranslateJobs(req) // uses staleJobMinutes; or { olderThanMinut
 await payload.jobs.run({ req, limit: 50 })
 ```
 
-Set `staleJobMinutes` above the longest a single locale can take on your runner: on Vercel, above
-the function's `maxDuration` (the default 15 minutes clears the 800-second maximum). On a
-long-running server translating very large documents, a locale can take longer; raise it there.
+A translate job checks that it was not cancelled when it starts and again right before it writes
+a locale, and stops if it was. So a job cancelled while it worked or waited in a batch (Payload
+marks every job of a batch processing up front) never writes over the job that replaces it. What
+remains:
+
+- a cancel that lands between that check and the write; the write is a single update, so the
+  window is milliseconds.
+- a process that is alive but stalled (blocked, no heartbeat) for `staleJobMinutes` is cancelled
+  and stops at its next check; the locale it was on is then translated by the replacement job.
+
+Set `staleJobMinutes` well above the heartbeat (it beats every `staleJobMinutes / 4`, at most once
+a minute). The default is fine on Vercel and on long-running servers.
 
 ### The jobs config the translator sets
 
@@ -272,6 +298,14 @@ sqlite that is new tables (`payload_jobs`, `payload_jobs_log`) and their enums, 
 and workflow slugs; a host that already had other jobs gets new enum values instead. Run
 `payload migrate:create` after upgrading if the host had no jobs before, or had jobs but not the
 translate ones. MongoDB needs no migration.
+
+### Migration for the unique translation status
+
+`translation-status` has a unique index on (`entity`, `locale`) so two writers can't create the
+same row twice. On postgres and sqlite run `payload migrate:create` and the migration after
+upgrading. If the table already holds duplicate rows, the index can't be created: delete the
+older duplicates first (keep the newest `updatedAt` per `entity` and `locale`). MongoDB builds the
+index itself.
 
 ### Migration for the per-locale failure
 

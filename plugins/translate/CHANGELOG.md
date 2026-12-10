@@ -14,7 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   behaviour (each collection on its own). Startup fails if a group names a missing collection, one
   without a top-level `slug` field, or a collection twice.
 - `staleJobMinutes` option and `cancelStaleTranslateJobs` (see Fixed).
-
 - Slovak (`sk`) admin texts for every resolver button, modal and message, so a Slovak admin
   shows "Preložiť pomocou AI", "Preložiť všetko" and "Preložiť iba prázdne polia" instead of
   raw keys such as `plugin-translator:resolver_openai_buttonLabel`. A test fails if any
@@ -50,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **`missing` mode (the default, and what every publish runs) overwrote existing translations.**
   Its contract is "fill only empty fields; never touch a value the target locale already has,
-  slugs included", but two kinds of value were not covered by it:
+  slugs included", but several kinds of value were not covered by it:
   - Localized select, radio, checkbox, number, date, code, email, point, upload and relationship
     fields were always copied from the source locale, over whatever the target locale had set
     (a locale's own image, linked page, office or CTA style).
@@ -58,32 +57,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     count, or a different block type at some index) was rebuilt in the source's shape, so rows only
     the target locale had were deleted: a locale's extra header nav or footer legal links, its own
     offices, and so on.
+  - Rich text holding only images or blocks counted as empty, so it was replaced.
 
-  Now no mode copies a non-text value over one the target locale already holds; it is copied only
-  when the target's is empty (`null`, missing, `''` or `[]`; `false` and `0` are values). A localized
-  array or blocks field that already has rows in the target locale is never rebuilt, and no mode
-  adds, drops or reorders its rows: target rows carry no link to their source row, so a row the
-  locale added on purpose can't be told from an out-of-date one. `missing` leaves such a field
-  alone entirely; `untranslated` and `all` work only on rows that line up with the source (same
-  count and, for blocks, the same block type at each index) and change only their text, by mode.
-  A field the target has no rows in is still built from the source. **If you relied on a publish
-  copying a changed image, relationship or select, or new rows, into other locales, set them in
-  those locales yourself**; the README's "What each mode changes" lists every case.
-  Also fixed on the way:
-  - in `all` mode, json keys only the target has, and urls, emails and number-only text the target
+  What a target locale "has" is now read from the database as stored (`payload.db`, without
+  afterRead). Payload's afterRead fills a field's `defaultValue` into a locale that was never
+  saved, so a checkbox defaulting to `false` or a select defaulting to `'a'` used to look set and
+  would never get the source's value. A locale that was saved, by an editor or by a translation,
+  stores its values, defaults included: from then on they are its own.
+
+  The rules, in every mode:
+  - A localized non-text value is copied from the source only when the target has none stored
+    (`null`, missing, `''` or `[]`; a stored `false`, `0` or default is a value).
+  - Rich text with any content, an image or a block included, is set. Rich text with no text to
+    translate is copied like a non-text value: only into an empty target.
+  - A localized array or blocks field the target has no rows in is built from the source and
+    translated (rows built this way used to stay in the source language in `missing` and
+    `untranslated` mode).
+  - A localized array or blocks field the target has rows in is never rebuilt, and no mode adds,
+    drops or reorders its rows: target rows carry no link to their source row, so a row the locale
+    added on purpose can't be told from an out-of-date one. When the rows line up with the source
+    (same count and, for blocks, the same block type at each index), their fields follow the mode
+    like any other field: `missing` fills their empty fields, e.g. a field added to a block later.
+    When they don't line up, the field is left alone, and the review view no longer counts its
+    fields, since no job would change them: add new rows in that locale yourself.
+  - In `all` mode, json keys only the target has, and urls, emails and number-only text the target
     already has, are kept instead of being reset to the source.
-  - rows built for a target locale that had none were left in the source language in `missing` and
-    `untranslated` mode: every text in them already equalled the source, so it counted as filled.
-    They are translated now.
+
+  The review view counts as missing exactly the fields a job would fill. **If you relied on a
+  publish copying a changed image, relationship or select, or new rows, into other locales, set
+  them in those locales yourself**; the README's "What each mode changes" lists every case.
 - **A translate job killed mid-run blocked its locales for good.** A job whose function was killed
   (a serverless timeout, a crash, a deploy) stayed `processing: true`. Payload only runs jobs that
   are not processing, and has no timeout for running ones, while the review view counted it as
-  pending, so bulk never queued that document and locale again. A translate job still processing
-  with no progress for `staleJobMinutes` (new option, default 15) is now cancelled with Payload's
-  `payload.jobs.cancel`, and each of its locales records why in the review view. This runs when the
-  review view loads its job counts, before a bulk action and before *Run a batch now*; hosts that
-  run jobs from their own cron can call the new `cancelStaleTranslateJobs(req)` from
-  `@justanarthur/payload-plugin-translator/jobs` first.
+  pending, so bulk never queued that document and locale again. Now:
+  - A translate job still processing with no progress for `staleJobMinutes` (new option, default
+    15) is cancelled with Payload's `payload.jobs.cancel`. The locales it had not finished record
+    why in the review view; the ones it finished keep their result.
+  - This runs in Payload's own `GET /api/payload-jobs/run` endpoint, which the translator wraps,
+    before Payload runs the queue: a host whose cron calls it recovers on its own. It also runs
+    before a bulk action and before *Run a batch now*, but no longer when the review view loads.
+    Hosts that run jobs some other way (`jobs.autoRun`, their own `payload.jobs.run`) call the new
+    `cancelStaleTranslateJobs(req)` from `@justanarthur/payload-plugin-translator/jobs` first.
+  - A running task refreshes its job's `updatedAt` a few times per `staleJobMinutes`, so a slow but
+    live job is not taken for a dead one.
+  - A job checks that it was not cancelled when it starts and right before it writes a locale, so
+    a job cancelled while it worked or waited in a batch never writes over its replacement.
+  - What remains: a cancel landing in the moment between that check and the write; and a job whose
+    process is alive but stalled (no heartbeat) for `staleJobMinutes` is cancelled, and stops at its
+    next check.
+- **Concurrent writes could duplicate a translation status row.** Rows are now unique per entity
+  and locale (a new unique index on `translation-status`), and a writer that loses the race
+  updates the row the other created. **On postgres and sqlite run `payload migrate:create` and
+  the migration**; if a host already has duplicate rows, delete the extra ones first or the index
+  can't be created. MongoDB builds the index itself.
 
 - **One locale failing no longer stops the others, and a slug clash is not retried.** A translate
   job covers several target locales, one after another. When one locale failed, the error ended
