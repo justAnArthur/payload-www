@@ -39,7 +39,7 @@ export const translations = {
       resolver_copy_submitButtonLabelFull: 'Kopírovať všetko',
       resolver_copy_successMessage: 'Skopírované. Zmeny použijete kliknutím na „Uložiť“.',
 
-      resolver_google_buttonLabel: 'Google Prekladač',
+      resolver_google_buttonLabel: 'Prekladač Google',
       resolver_google_errorMessage: 'Pri preklade údajov nastala chyba',
       resolver_google_modalTitle: 'Vyberte jazyk, z ktorého sa má prekladať',
       resolver_google_submitButtonLabelEmpty: 'Preložiť iba prázdne polia',
