@@ -1,7 +1,7 @@
 {
   "name": "@justanarthur/payload-plugin-guide",
   "description": "Payload CMS plugin that adds an editor how-to page to the admin: shared chapters, a chapter generated from the host's config, and per-site chapters, themeable and with swappable primitives.",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "type": "module",
   "private": false,
   "files": [
