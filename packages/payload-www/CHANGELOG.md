@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Behaviour change:** `createCollectionPageExports` now defaults `suspense` to `false` and
+  renders the document inline, without a `<Suspense>` boundary. React's server renderer
+  outlines even a *finished* boundary once it would push the flushed HTML past its
+  `progressiveChunkSize` (12800 bytes, which Next does not change). So any page over about
+  12.8 KB, prerendered and cached pages included, was sent as an empty `<template id="B:0">` in
+  the shell, with its content after the layout's footer in `<div hidden id="S:0">`, swapped in by
+  an inline script. Crawlers, AI agents and validators that don't run JS saw an empty `<main>`
+  and the page's `<h1>` after the footer. **Consumers relying on the streaming boundary** (documents
+  that read request-time data and should stream behind `fallback`) **must now pass
+  `suspense: true`**. Without a boundary, request-time data inside a document blocks the route
+  until it resolves. Hosts that already pass `suspense: false` need no change.
 - **Migration needed** after upgrading `@justanarthur/payload-plugin-translator` to 5.0.0, for
   hosts that pass
   `defaultPluginsConfigs.translator` with `autoTranslate: false` to `createWWWConfig` and keep

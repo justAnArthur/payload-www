@@ -40,15 +40,26 @@ export type CreateCollectionPageExportsDeps<S extends string> = {
   getServerSideURL: () => string
   pagePathPrefix?: PagePathPrefix
 
-  /** Rendered while the document streams. Defaults to nothing. Ignored with `suspense: false`. */
+  /** Rendered while the document streams. Defaults to nothing. Only used with `suspense: true`. */
   fallback?: ReactNode
 
   /**
-   * Wraps the document in a `<Suspense>` boundary so the layout streams first. Default `true`.
-   * A boundary that resolves after the shell is flushed lands at the end of the HTML, after the
-   * layout's footer, so crawlers and assistants reading the raw HTML see the footer's headings
-   * before the page's `<h1>`. Turn it off when the documents prerender (nothing in them reads
-   * request data outside a boundary of its own): the page then renders in document order.
+   * Wraps the document in a `<Suspense>` boundary so the layout streams first. Default `false`:
+   * the document renders inline, in document order.
+   *
+   * A boundary also moves the document out of place when it has already finished. React's server
+   * renderer outlines a completed boundary once it would push the flushed HTML past its
+   * `progressiveChunkSize` (12800 bytes, which Next does not change), so any real page over about
+   * 12.8 KB is written as an empty `<template id="B:0">` in the shell, with the content after the
+   * layout's footer in `<div hidden id="S:0">`, swapped in by an inline script. This happens to
+   * prerendered and cached pages too. Clients that don't run JS (crawlers, AI agents, validators)
+   * then see an empty `<main>` and the page's `<h1>` after the footer. A boundary that resolves
+   * after the shell has flushed lands at the end of the HTML for the same reason.
+   *
+   * Pass `true` when the documents read request-time data (cookies, headers, uncached fetches)
+   * and the layout should stream ahead of them behind `fallback`. Without a boundary, request-time
+   * data inside a document blocks the whole route until it resolves (and, under
+   * `cacheComponents`, needs a `<Suspense>` of its own inside the block that reads it).
    */
   suspense?: boolean
 }
@@ -78,7 +89,7 @@ export function createCollectionPageExports<S extends string = 'pages'>(
     getServerSideURL,
     pagePathPrefix,
     fallback,
-    suspense = true
+    suspense = false
   }: CreateCollectionPageExportsDeps<S>
 ) {
   seedPayloadCache({ config: _payloadConfig })
