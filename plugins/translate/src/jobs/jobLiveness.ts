@@ -5,8 +5,9 @@ import { readStaleJobMinutes } from './cancelStaleTranslateJobs'
 
 type JobId = number | string
 
-// reads and writes outside the job's transaction, so they see and make committed state at once
-const noTransaction = {} as PayloadRequest
+// reads and writes outside the job's transaction, so they see and make committed state at once:
+// the db adapter takes a partial req and joins a transaction only when it carries a `transactionID`
+const noTransaction: Partial<PayloadRequest> = {}
 
 /**
  * keeps a running job's `updatedAt` fresh while one of its tasks works, so a slow but live job is

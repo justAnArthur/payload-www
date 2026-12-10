@@ -1,4 +1,4 @@
-import type { PayloadRequest, SanitizedCollectionConfig, SanitizedGlobalConfig } from 'payload'
+import { type PayloadRequest, type SanitizedCollectionConfig, type SanitizedGlobalConfig, ValidationError } from 'payload'
 
 import { collectTranslatableFields } from './collectTranslatableFields'
 import { TRANSLATION_STATUS_SLUG } from './constants'
@@ -16,6 +16,10 @@ type Args = {
   /** set when a person marks the locale reviewed rather than a job translating it */
   reviewedBy?: string
 }
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof ValidationError &&
+  error.data.errors.some(({ path }) => path === 'entity' || path === 'locale')
 
 export const upsertTranslationStatus = async (
   req: PayloadRequest,
@@ -46,7 +50,9 @@ export const upsertTranslationStatus = async (
   try {
     await req.payload.create({ collection: TRANSLATION_STATUS_SLUG as never, data: { entity, locale, ...data } as never, overrideAccess: true, req })
   } catch (error) {
-    // another writer created the row first and the unique (entity, locale) index refused this one
+    // another writer created the row first and the unique (entity, locale) index refused this one;
+    // Payload reports a unique violation as a ValidationError on the index's fields
+    if (!isUniqueViolation(error)) throw error
     const created = await findRow()
     if (!created) throw error
     await update(created)

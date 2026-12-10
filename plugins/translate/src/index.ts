@@ -162,6 +162,7 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
         }) ?? [],
       onInit: async (payload) => {
         assertSlugNamespaces(payload, pluginConfig.slugNamespaces)
+        if (registerJobs) assertRunRecoversStaleJobs(payload)
         await config.onInit?.(payload)
       },
       i18n: {
@@ -174,6 +175,9 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
         ? {
             jobs: {
               ...(config.jobs ?? {}),
+              ...(config.jobs?.access?.run
+                ? { access: { ...config.jobs.access, run: oncePerRequest(config.jobs.access.run) } }
+                : {}),
               tasks: ensureJobBySlug<TaskConfig>(config.jobs?.tasks, createTranslateTask()),
               workflows: ensureJobBySlug<WorkflowConfig<any>>(
                 config.jobs?.workflows,
@@ -245,11 +249,29 @@ function showJobsCollection(hostOverrides: JobsConfig['jobsCollectionOverrides']
   }
 }
 
+const RECOVERS_STALE_JOBS = Symbol.for('@justanarthur/payload-plugin-translator/recovers-stale-jobs')
+
+type RunAccess = NonNullable<NonNullable<JobsConfig['access']>['run']>
+
+/**
+ * the run endpoint below asks `jobs.access.run` before Payload's own handler asks it again for
+ * the same request; a host's access function runs once per request and both get its answer.
+ * Payload's default (a signed-in user) is cheap and left as it is
+ */
+function oncePerRequest(run: RunAccess): RunAccess {
+  const answers = new WeakMap<object, ReturnType<RunAccess>>()
+  return (args) => {
+    if (!answers.has(args.req)) answers.set(args.req, run(args))
+    return answers.get(args.req) as ReturnType<RunAccess>
+  }
+}
+
 /**
  * Payload has no hook before jobs run, so the translator wraps the jobs collection's own run
  * endpoint (`GET /api/payload-jobs/run`, what a Vercel cron calls): a caller allowed to run jobs
  * first cancels the translate jobs a killed run left processing, then Payload runs the queue as
- * before. without it only an editor's bulk action would ever free them
+ * before. without it only an editor's bulk action would ever free them. a failing cleanup is
+ * logged and the queue still runs: it must not stop every other job
  */
 function recoverStaleJobsOnRun(endpoints: CollectionConfig['endpoints']): CollectionConfig['endpoints'] {
   if (!Array.isArray(endpoints)) return endpoints
@@ -258,15 +280,33 @@ function recoverStaleJobsOnRun(endpoints: CollectionConfig['endpoints']): Collec
     if (endpoint.path !== '/run' || endpoint.method !== 'get') return endpoint
 
     const run = endpoint.handler
-    return {
-      ...endpoint,
-      handler: async (req: PayloadRequest) => {
-        const access = req.payload.config.jobs?.access?.run ?? (() => true)
-        if (await access({ req })) await cancelStaleTranslateJobs(req)
-        return run(req)
+    const handler = Object.assign(async (req: PayloadRequest) => {
+      const access = req.payload.config.jobs?.access?.run
+      if (access && await access({ req })) {
+        try {
+          await cancelStaleTranslateJobs(req)
+        } catch (error) {
+          req.payload.logger.error({ err: error, msg: '[translate] could not cancel stale translate jobs; running the queue anyway' })
+        }
       }
-    }
+      return run(req)
+    }, { [RECOVERS_STALE_JOBS]: true })
+
+    return { ...endpoint, handler }
   })
+}
+
+/** a later config step (e.g. the host's `jobsCollectionOverrides`) may have replaced the run endpoint */
+function assertRunRecoversStaleJobs(payload: Payload) {
+  const endpoints = payload.collections['payload-jobs' as CollectionSlug]?.config.endpoints
+  const run = Array.isArray(endpoints)
+    ? endpoints.find((endpoint) => endpoint.path === '/run' && endpoint.method === 'get')
+    : undefined
+
+  if (!run || !(run.handler as { [RECOVERS_STALE_JOBS]?: true })[RECOVERS_STALE_JOBS])
+    throw new Error(
+      'translator: the payload-jobs `GET /run` endpoint no longer cancels stale translate jobs first; something after the translator (e.g. a `jobsCollectionOverrides` that replaces `endpoints`) removed its wrapper. Keep the endpoints from `defaultJobsCollection.endpoints` in that override.'
+    )
 }
 
 function ensureJobBySlug<T extends { slug: string }>(existing: T[] | undefined, job: T): T[] {
