@@ -40,32 +40,27 @@ type TraverseArgs = {
   }
 }
 
+/** a target value nobody set yet; `false`, `0` and any other stored value count as set */
+const isUnset = (value: unknown) =>
+  value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+
 /**
- * rows for a localized array/blocks field in the target locale. existing rows are reused by
- * index (same block type) so ids, `blockName` and untranslatable values survive a re-run.
- * each row starts as a clone of its source row: fields the traversal skips (empty rich text,
- * empty text/json) must still reach the target payload, or required-field validation fails.
+ * rows for a localized array/blocks field the target locale has none of: fresh clones of the
+ * source rows, so fields the traversal skips (empty rich text, empty text/json) still reach the
+ * target payload and required-field validation passes. ids are new: a row id is unique across
+ * locales, so a target row never shares its source row's id.
  */
-const buildLocalizedRows = (from: Row[], existing: Row[], isBlocks: boolean, emptyOnly?: boolean): Row[] => {
-  const sameShape =
-    existing.length === from.length &&
-    (!isBlocks || existing.every((row, index) => row.blockType === from[index].blockType))
+const buildLocalizedRows = (from: Row[], isBlocks: boolean): Row[] =>
+  from.map((row) => ({
+    ...structuredClone(row),
+    id: ObjectID().toHexString(),
+    ...(isBlocks ? { blockType: row.blockType, blockName: row.blockName } : {})
+  }))
 
-  if (emptyOnly && sameShape) return existing
-
-  return from.map((row, index) => {
-    const previous = existing[index] && (!isBlocks || existing[index].blockType === row.blockType)
-      ? existing[index]
-      : undefined
-
-    return {
-      ...structuredClone(row),
-      ...(previous ?? {}),
-      id: previous?.id ?? ObjectID().toHexString(),
-      ...(isBlocks ? { blockType: row.blockType, blockName: row.blockName ?? previous?.blockName } : {})
-    }
-  })
-}
+/** target rows that line up with the source by position: same count and, for blocks, the same block type at each index */
+const sameShape = (from: Row[], existing: Row[], isBlocks: boolean) =>
+  existing.length === from.length &&
+  (!isBlocks || existing.every((row, index) => row.blockType === from[index].blockType))
 
 export const traverseFields = (args: TraverseArgs) => {
   const {
@@ -167,41 +162,65 @@ export const traverseFields = (args: TraverseArgs) => {
 
         const localized = Boolean(field.localized || localizedParent)
 
-        // row count drift is a change no resolver will ever report; it must still persist
-        if (localized && existing.length !== rowsFrom.length) syncedValues.count++
+        // walks each source row against the target row at the same index
+        const walk = (rows: Row[], overrides: Partial<TraverseArgs> = {}) =>
+          rowsFrom.forEach((rowFrom, index) => {
+            const row = rows[index]
+            if (!row) return
 
-        const rows = localized
-          ? buildLocalizedRows(rowsFrom, existing, isBlocks, emptyOnly)
-          : existing.length ? existing : structuredClone(rowsFrom)
+            const block = isBlocks ? field.blocks.find((each) => each.slug === rowFrom.blockType) : undefined
+            if (isBlocks && (!block || row.blockType !== rowFrom.blockType)) return
 
-        rows.forEach((row, index) => {
-          const rowFrom = rowsFrom[index]
-          if (!rowFrom) return
-
-          if (!isBlocks) {
             recurse({
-              fields: field.fields,
+              fields: block ? block.fields : (field as { fields: Field[] }).fields,
               localizedParent: localized,
-              path: `${joinPath(path, field.name)}[${index}]`,
+              path: `${joinPath(path, field.name)}[${index}]${block ? `(${rowFrom.blockType})` : ''}`,
               siblingDataFrom: rowFrom,
-              siblingDataTranslated: row
+              siblingDataTranslated: row,
+              ...overrides
             })
-            return
-          }
-
-          const block = field.blocks.find((each) => each.slug === row.blockType)
-          if (!block) return
-
-          recurse({
-            fields: block.fields,
-            localizedParent: localized,
-            path: `${joinPath(path, field.name)}[${index}](${row.blockType})`,
-            siblingDataFrom: rowFrom,
-            siblingDataTranslated: row
           })
-        })
 
-        siblingDataTranslated[field.name] = rows
+        // a non-localized array shares its rows with every locale; only localized leaves inside differ
+        if (!localized) {
+          const rows = existing.length ? existing : structuredClone(rowsFrom)
+          walk(rows)
+          siblingDataTranslated[field.name] = rows
+          break
+        }
+
+        // the target locale has no rows yet: build them from the source. every text in them is
+        // the source copy, so it is translated whatever the mode
+        if (existing.length === 0) {
+          const rows = buildLocalizedRows(rowsFrom, isBlocks)
+          syncedValues.count++
+          walk(rows, { emptyOnly: false, retranslateIdentical: false })
+          siblingDataTranslated[field.name] = rows
+          break
+        }
+
+        // the target locale has its own rows. no mode adds, drops or reorders them: rows carry no
+        // link to their source row, so target-only rows (a locale's extra nav link, office, legal
+        // link) can't be told apart from out-of-date ones. `missing` leaves the field alone entirely,
+        // since filling an empty leaf by position could write into a target-only row.
+        // `untranslated` and `all` work on rows that line up by position.
+        const fillOnly = Boolean(emptyOnly) && !retranslateIdentical
+        if (!fillOnly && sameShape(rowsFrom, existing, isBlocks)) {
+          walk(existing)
+          break
+        }
+
+        // still report the fields, on a copy, so the review view shows what the target lacks;
+        // a source row with no target row of its type at that index reports an empty target
+        if (onField) {
+          const aligned = rowsFrom.map((rowFrom, index): Row => {
+            const row = existing[index]
+            return row && (!isBlocks || row.blockType === rowFrom.blockType)
+              ? structuredClone(row)
+              : { blockType: rowFrom.blockType }
+          })
+          walk(aligned, { valuesToTranslate: [], syncedValues: { count: 0 } })
+        }
 
         break
       }
@@ -220,11 +239,19 @@ export const traverseFields = (args: TraverseArgs) => {
       case 'radio':
       case 'relationship':
       case 'select':
-      case 'upload':
-        if (JSON.stringify(siblingDataTranslated[field.name]) !== JSON.stringify(siblingDataFrom[field.name]))
-          syncedValues.count++
-        siblingDataTranslated[field.name] = siblingDataFrom[field.name]
+      case 'upload': {
+        const value = siblingDataFrom[field.name]
+        const current = siblingDataTranslated[field.name]
+
+        // a localized value the target already holds is that locale's own choice: no mode copies
+        // over it. a non-localized value is shared by every locale, so copying it changes nothing
+        if ((field.localized || localizedParent) && !isUnset(current)) break
+        if (isUnset(value)) break
+
+        if (JSON.stringify(current) !== JSON.stringify(value)) syncedValues.count++
+        siblingDataTranslated[field.name] = value
         break
+      }
 
       case 'json': {
         if (!(field.localized || localizedParent)) break
@@ -236,8 +263,8 @@ export const traverseFields = (args: TraverseArgs) => {
         const current = siblingDataTranslated[field.name]
         const currentIsObject = Boolean(current) && typeof current === 'object'
 
-        // missing-only keeps every key the target already has, and translates the gaps
-        const jsonDataTranslated = emptyOnly && currentIsObject
+        // every mode keeps the keys only the target has; strings follow the mode, other values fill gaps
+        const jsonDataTranslated = currentIsObject
           ? structuredClone(current) as Record<string, unknown>
           : structuredClone(jsonDataFrom) as Record<string, unknown>
 
@@ -257,8 +284,12 @@ export const traverseFields = (args: TraverseArgs) => {
               if (!value.trim()) continue
               if (keepsTarget(value, previous, keyPath)) continue
 
+              if (isOpaqueText(value)) {
+                if (!hasText(previous)) target[key] = value
+                continue
+              }
+
               target[key] = value
-              if (isOpaqueText(value)) continue
 
               valuesToTranslate.push({
                 onTranslate: (translated) => {
@@ -312,8 +343,9 @@ export const traverseFields = (args: TraverseArgs) => {
 
         if (isSlug ? hasSlug : keepsTarget(value, current, fieldPath)) break
 
+        // urls, emails and other opaque values are copied, not translated, and only into an empty target
         if (isOpaqueText(value)) {
-          siblingDataTranslated[field.name] = value
+          if (!hasText(current)) siblingDataTranslated[field.name] = value
           break
         }
 

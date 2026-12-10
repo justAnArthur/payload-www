@@ -85,7 +85,7 @@ export const myResolver: TranslateResolver = {
 | `globals`     | `GlobalSlug[]`        | yes      | Globals to auto-translate.                                             |
 | `resolvers`   | `TranslateResolver[]` | yes      | Tried in order; first to succeed wins per chunk.                       |
 | `autoTranslate` | `boolean`           | no       | Default `true`. Only controls the afterChange hook that translates a document when it is published in the default locale. Set `false` to stop translating on publish; the translate jobs stay registered while `review` is on, so bulk translation from the review view still works. |
-| `autoTranslateMode` | `'missing' \| 'untranslated' \| 'all'` | no | Default `'missing'`: a publish in the default locale fills empty fields in other locales and keeps existing translations and slugs. `'untranslated'` also replaces fields that still hold the source copy. `'all'` re-translates everything. |
+| `autoTranslateMode` | `'missing' \| 'untranslated' \| 'all'` | no | Default `'missing'`: a publish in the default locale fills empty fields in other locales and never changes a value the target already has, slugs included. `'untranslated'` also replaces text that still holds the source copy. `'all'` re-translates all text. See [What each mode changes](#what-each-mode-changes). |
 | `languageDetection` | `boolean`       | no       | Default `true`. The review view flags translated fields written in another locale's language, and `untranslated` mode re-translates them. |
 | `review`      | `boolean`             | no       | Default `true`. Adds the `/admin/translations` review view, its endpoints and the hidden `translation-status` collection (needs a migration on postgres). Also registers the translate jobs, see [Running the translate jobs](#running-the-translate-jobs). |
 | `disabled`    | `boolean`             | no       | Skip the plugin entirely (no overrides, no jobs). Useful in tests.    |
@@ -111,6 +111,30 @@ translator({
 
 The hook receives `onText` which mutates the data tree, plus the current node as `siblingData`.
 It is called for every node without a `text` property, including `block` and `inlineBlock` nodes.
+
+## What each mode changes
+
+| | `missing` (default) | `untranslated` | `all` |
+|---|---|---|---|
+| Empty text, rich text, json string | translated | translated | translated |
+| Text the target already has | kept | replaced if it is still the source copy or in another locale's language | re-translated |
+| Slug the target already has (`''` included) | kept | kept | kept |
+| Localized select, checkbox, radio, number, date, code, email, point, upload, relationship, and URL/email/number-only text | copied from the source only when the target's is empty | same | same |
+| JSON keys and non-text JSON values only the target has | kept | kept | kept |
+| Localized array or blocks field, target has no rows | built from the source and translated | same | same |
+| Localized array or blocks field, target has rows | **left alone entirely** | rows that line up with the source (same count and, for blocks, the same block type at each index) are walked by position; nothing else changes | same as `untranslated`, but their text is re-translated |
+
+A non-localized value is shared by every locale, so it is never in question.
+
+Target rows of a localized array or blocks field have their own ids and no link to their source
+row, so the translator can't tell a row the target locale added on purpose (an extra nav link,
+legal link or office) from an out-of-date one. That is why no mode adds, drops or reorders rows
+the target locale already has: when the source gains a row, add its translation in that locale
+yourself, or empty the field in that locale and translate it again. The review view still lists
+the fields of such rows by position, so a gap there shows as missing.
+
+`all` works by position: in rows that line up, it re-translates the text of whichever target row
+sits at that index. If a locale replaced a row while keeping the count, use `untranslated` instead.
 
 ## How it works under the hood
 

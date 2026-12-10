@@ -53,14 +53,14 @@ describe('traverseFields', () => {
     expect(values).toHaveLength(1)
   })
 
-  it('reuses localized row ids and fills only missing fields', () => {
+  it('fills only missing fields in localized rows that line up, in untranslated mode', () => {
     const fields = [{
       name: 'items', type: 'array', localized: true,
       fields: [{ name: 'q', type: 'text' }, { name: 'a', type: 'text' }]
     }] as Field[]
     const target = { items: [{ id: 'keep', q: 'Otázka', a: '' }] }
 
-    const { values } = run(fields, { items: [{ id: 'src', q: 'Question', a: 'Answer' }] }, target, true)
+    const { values } = run(fields, { items: [{ id: 'src', q: 'Question', a: 'Answer' }] }, target, true, true)
 
     expect(values.map((v) => v.path)).toEqual(['items[0].a'])
     expect((target.items as any)[0].id).toBe('keep')
@@ -175,9 +175,9 @@ describe('traverseFields', () => {
     expect(values.map((v) => v.path)).toEqual(['lead'])
   })
 
-  it('counts a changed relationship copy as a synced value', () => {
+  it('fills an empty localized relationship and counts it as a synced value', () => {
     const fields = [{ name: 'reference', type: 'relationship', localized: true, relationTo: ['pages'] }] as unknown as Field[]
-    const target = { reference: { relationTo: 'pages', value: 8 } }
+    const target: Record<string, unknown> = { reference: null }
 
     const { values, syncedValues } = run(fields, { reference: { relationTo: 'pages', value: 2 } }, target)
 
@@ -194,17 +194,16 @@ describe('traverseFields', () => {
     expect(syncedValues.count).toBe(0)
   })
 
-  it('counts localized rows added or dropped in the source', () => {
+  it('counts localized rows built for a target locale that had none', () => {
     const fields = [{
       name: 'links', type: 'array', localized: true,
       fields: [{ name: 'label', type: 'text', localized: true }]
     }] as Field[]
 
-    const dropped = run(fields, { links: [{ label: 'A' }] }, { links: [{ label: 'A' }, { label: 'B' }] }, true)
-    const added = run(fields, { links: [{ label: 'A' }, { label: 'B' }] }, { links: [{ label: 'A' }] }, true)
-
-    expect(dropped.syncedValues.count).toBe(1)
-    expect(added.syncedValues.count).toBe(1)
+    expect(run(fields, { links: [{ label: 'A' }] }, {}, true).syncedValues.count).toBe(1)
+    expect(run(fields, { links: [{ label: 'A' }] }, { links: [] }, true).syncedValues.count).toBe(1)
+    // the target's own rows are not the source's to add to or drop from
+    expect(run(fields, { links: [{ label: 'A' }] }, { links: [{ label: 'A' }, { label: 'B' }] }, true).syncedValues.count).toBe(0)
   })
 })
 

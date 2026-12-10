@@ -41,6 +41,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`missing` mode (the default, and what every publish runs) overwrote existing translations.**
+  Its contract is "fill only empty fields; never touch a value the target locale already has,
+  slugs included", but two kinds of value were not covered by it:
+  - Localized select, radio, checkbox, number, date, code, email, point, upload and relationship
+    fields were always copied from the source locale, over whatever the target locale had set
+    (a locale's own image, linked page, office or CTA style).
+  - A localized array or blocks field whose target rows differed from the source (a different
+    count, or a different block type at some index) was rebuilt in the source's shape, so rows only
+    the target locale had were deleted: a locale's extra header nav or footer legal links, its own
+    offices, and so on.
+
+  Now no mode copies a non-text value over one the target locale already holds; it is copied only
+  when the target's is empty (`null`, missing, `''` or `[]`; `false` and `0` are values). A localized
+  array or blocks field that already has rows in the target locale is never rebuilt, and no mode
+  adds, drops or reorders its rows: target rows carry no link to their source row, so a row the
+  locale added on purpose can't be told from an out-of-date one. `missing` leaves such a field
+  alone entirely; `untranslated` and `all` work only on rows that line up with the source (same
+  count and, for blocks, the same block type at each index) and change only their text, by mode.
+  A field the target has no rows in is still built from the source. **If you relied on a publish
+  copying a changed image, relationship or select, or new rows, into other locales, set them in
+  those locales yourself**; the README's "What each mode changes" lists every case.
+  Also fixed on the way:
+  - in `all` mode, json keys only the target has, and urls, emails and number-only text the target
+    already has, are kept instead of being reset to the source.
+  - rows built for a target locale that had none were left in the source language in `missing` and
+    `untranslated` mode: every text in them already equalled the source, so it counted as filled.
+    They are translated now.
 - **One locale failing no longer stops the others, and a slug clash is not retried.** A translate
   job covers several target locales, one after another. When one locale failed, the error ended
   the job, so the locales after it were never translated, and Payload retried the whole job

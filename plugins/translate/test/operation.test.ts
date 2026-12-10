@@ -75,11 +75,11 @@ describe('translateOperation source-of-truth guard', () => {
 })
 
 describe('translateOperation field sync', () => {
-  it('persists a relationship change even when nothing needs translating', async () => {
+  it('persists a relationship the target lacks even when nothing needs translating', async () => {
     const copy: TranslateResolver = { key: 'c', resolve: ({ texts }) => ({ success: true, translatedTexts: texts }) }
     const docs = {
       en: { id: 1, updatedAt: 't0', title: 'Hello', reference: { relationTo: 'pages', value: 2 } },
-      sk: { id: 1, updatedAt: 't0', title: 'Ahoj', reference: { relationTo: 'pages', value: 8 } }
+      sk: { id: 1, updatedAt: 't0', title: 'Ahoj', reference: null }
     }
     const updates: any[] = []
     const req = {
