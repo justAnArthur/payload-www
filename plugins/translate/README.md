@@ -88,6 +88,7 @@ export const myResolver: TranslateResolver = {
 | `autoTranslateMode` | `'missing' \| 'untranslated' \| 'all'` | no | Default `'missing'`: a publish in the default locale fills empty fields in other locales and never changes a value the target already has, slugs included. `'untranslated'` also replaces text that still holds the source copy. `'all'` re-translates all text. See [What each mode changes](#what-each-mode-changes). |
 | `languageDetection` | `boolean`       | no       | Default `true`. The review view flags translated fields written in another locale's language, and `untranslated` mode re-translates them. |
 | `staleJobMinutes` | `number`          | no       | Default `15`. A translate job still marked running with no progress for this many minutes counts as dead (e.g. killed by a function timeout) and is cancelled, so its locales can be queued again. Set it above your job runner's longest run, e.g. the function's `maxDuration`. See [Stuck jobs](#stuck-jobs). |
+| `slugNamespaces` | `CollectionSlug[][]` | no     | Groups of collections that share one URL namespace, e.g. `[['pages', 'posts']]` when both live at `/<slug>`. A translated slug is checked for a clash against every collection in its group. Default: each collection is checked only against itself. Startup fails if a group names a missing collection, a collection without a top-level `slug` field, or a collection twice. |
 | `review`      | `boolean`             | no       | Default `true`. Adds the `/admin/translations` review view, its endpoints and the hidden `translation-status` collection (needs a migration on postgres). Also registers the translate jobs, see [Running the translate jobs](#running-the-translate-jobs). |
 | `disabled`    | `boolean`             | no       | Skip the plugin entirely (no overrides, no jobs). Useful in tests.    |
 | `_options.additionalTraverseRichText` | function | no | Hook to extend rich-text traversal — see below.             |
@@ -152,7 +153,8 @@ sits at that index. If a locale replaced a row while keeping the count, use `unt
   on its `translation-status` row and shown in the review view, and the job fails once listing
   every locale's reason. The deterministic failures are:
   - **Slug clash**: the translated slug already belongs to another document in that locale (e.g.
-    SK `kontakt` → CS `kontakt` when a CS-only page has it). Nothing is written for that locale, so
+    SK `kontakt` → CS `kontakt` when a CS-only page has it), in the same collection or, with
+    `slugNamespaces`, in any collection of its group. Nothing is written for that locale, so
     the document keeps no slug and no URL there, and the other document is untouched. Fix it by
     giving the document a different slug in that locale, or by unpublishing the other page, then run
     *Translate untranslated fields* on the locale.

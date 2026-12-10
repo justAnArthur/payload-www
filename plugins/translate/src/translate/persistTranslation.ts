@@ -25,29 +25,42 @@ export type PersistResult = { failure?: string }
 const hasUniqueSlug = (config: SanitizedCollectionConfig | SanitizedGlobalConfig) =>
   (config.flattenedFields ?? []).some((field) => field.name === 'slug' && 'unique' in field && field.unique === true)
 
-/** another document that already holds `slug` in `locale` */
+/** the collections that share `collectionSlug`'s url namespace, itself first */
+export const slugNamespaceOf = (req: PayloadRequest, collectionSlug: string): string[] => {
+  const namespaces = (req.payload.config.custom?.translator?.slugNamespaces ?? []) as string[][]
+  const shared = namespaces.find((each) => each.includes(collectionSlug)) ?? []
+  return [collectionSlug, ...shared.filter((each) => each !== collectionSlug)]
+}
+
+/** another document in the same url namespace that already holds `slug` in `locale` */
 const findSlugOwner = async ({ req, collectionSlug, id, locale, slug }: {
   req: PayloadRequest
   collectionSlug: string
   id?: number | string
   locale: string
   slug: string
-}) => {
-  const { docs } = await req.payload.find({
-    collection: collectionSlug as CollectionSlug,
-    locale,
-    fallbackLocale: false,
-    // a trashed document keeps its slug, and the unique index still holds it
-    trash: true,
-    where: { and: [{ slug: { equals: slug } }, { id: { not_equals: id } }] },
-    limit: 1,
-    pagination: false,
-    depth: 0,
-    overrideAccess: true,
-    req: isolateReqLocale(req)
-  })
+}): Promise<{ collection: string; doc: Doc } | undefined> => {
+  for (const collection of slugNamespaceOf(req, collectionSlug)) {
+    const { docs } = await req.payload.find({
+      collection: collection as CollectionSlug,
+      locale,
+      fallbackLocale: false,
+      // a trashed document keeps its slug, and the unique index still holds it
+      trash: true,
+      where: collection === collectionSlug
+        ? { and: [{ slug: { equals: slug } }, { id: { not_equals: id } }] }
+        : { slug: { equals: slug } },
+      limit: 1,
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+      req: isolateReqLocale(req)
+    })
 
-  return docs[0] as Doc | undefined
+    if (docs[0]) return { collection, doc: docs[0] as Doc }
+  }
+
+  return undefined
 }
 
 const describeSlug = (slug: string) => slug === '' ? 'the index (empty slug)' : `\`${slug}\``
@@ -68,9 +81,9 @@ export const persistTranslation = async ({
   }
 
   const slug = data.slug
-  if (collectionSlug && typeof slug === 'string' && hasUniqueSlug(config)) {
+  if (collectionSlug && typeof slug === 'string' && (hasUniqueSlug(config) || slugNamespaceOf(req, collectionSlug).length > 1)) {
     const owner = await findSlugOwner({ req, collectionSlug, id, locale, slug })
-    if (owner) return fail(`slug clash: ${describeSlug(slug)} already belongs to ${collectionSlug} #${owner.id} in ${locale}`)
+    if (owner) return fail(`slug clash: ${describeSlug(slug)} already belongs to ${owner.collection} #${owner.doc.id} in ${locale}`)
   }
 
   try {

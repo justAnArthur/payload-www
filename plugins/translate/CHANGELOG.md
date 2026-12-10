@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `slugNamespaces` option: groups of collections that share one URL namespace, e.g.
+  `[['pages', 'posts']]` when both live at `/<slug>`. A translated slug is checked for a clash
+  against every collection in its group, not only its own. The default keeps the current
+  behaviour (each collection on its own). Startup fails if a group names a missing collection, one
+  without a top-level `slug` field, or a collection twice.
 - `staleJobMinutes` option and `cancelStaleTranslateJobs` (see Fixed).
 
 - Slovak (`sk`) admin texts for every resolver button, modal and message, so a Slovak admin

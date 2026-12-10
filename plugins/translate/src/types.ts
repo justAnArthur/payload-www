@@ -40,6 +40,13 @@ export type TranslatorConfig = {
    */
   staleJobMinutes?: number,
 
+  /**
+   * groups of collections that share one url namespace, e.g. `[['pages', 'posts']]` when both live
+   * at `/<slug>`. a translated slug is checked against every collection in its group, not only its
+   * own. default: each collection is its own namespace
+   */
+  slugNamespaces?: CollectionSlug[][],
+
   
   _options?: {
     

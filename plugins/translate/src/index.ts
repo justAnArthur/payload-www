@@ -6,6 +6,7 @@ import type {
   GlobalAfterChangeHook,
   GlobalConfig,
   GlobalSlug,
+  Payload,
   Plugin,
   TaskConfig,
   WorkflowConfig
@@ -157,6 +158,10 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
               : {})
           }
         }) ?? [],
+      onInit: async (payload) => {
+        assertSlugNamespaces(payload, pluginConfig.slugNamespaces)
+        await config.onInit?.(payload)
+      },
       i18n: {
         ...config.i18n,
         translations: {
@@ -188,10 +193,31 @@ export const translator: (pluginConfig: TranslatorConfig) => Plugin = (pluginCon
 
 type JobsConfig = NonNullable<Config['jobs']>
 
-function validateOptions({ staleJobMinutes }: TranslatorConfig) {
+function validateOptions({ staleJobMinutes, slugNamespaces }: TranslatorConfig) {
   if (staleJobMinutes !== undefined && !(Number.isFinite(staleJobMinutes) && staleJobMinutes > 0))
     throw new Error(`translator: \`staleJobMinutes\` must be a positive number of minutes, got ${String(staleJobMinutes)}.`)
 
+  const seen = new Set<string>()
+  for (const namespace of slugNamespaces ?? []) {
+    if (!Array.isArray(namespace) || namespace.length < 2)
+      throw new Error(`translator: each \`slugNamespaces\` entry lists two or more collections that share urls, got ${JSON.stringify(namespace)}.`)
+    for (const slug of namespace) {
+      if (seen.has(slug))
+        throw new Error(`translator: collection \`${slug}\` is in more than one \`slugNamespaces\` entry; merge them into one.`)
+      seen.add(slug)
+    }
+  }
+}
+
+/** a namespace collection the clash check can't query would make every translation of its group fail */
+function assertSlugNamespaces(payload: Payload, slugNamespaces: TranslatorConfig['slugNamespaces']) {
+  for (const slug of (slugNamespaces ?? []).flat()) {
+    const collection = payload.collections[slug]
+    if (!collection)
+      throw new Error(`translator: \`slugNamespaces\` names collection \`${slug}\`, which is not in the Payload config.`)
+    if (!collection.config.flattenedFields.some((field) => field.name === 'slug'))
+      throw new Error(`translator: \`slugNamespaces\` names collection \`${slug}\`, which has no top-level \`slug\` field.`)
+  }
 }
 
 function keepFinishedJobs(deleteJobOnComplete: JobsConfig['deleteJobOnComplete']): false {
