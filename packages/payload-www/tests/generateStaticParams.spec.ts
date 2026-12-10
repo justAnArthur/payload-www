@@ -2,6 +2,7 @@ import { createElement, type ReactNode, Suspense } from 'react'
 import { renderToReadableStream } from 'react-dom/server.edge'
 import { afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { CreateCollectionPageExportsDeps } from '../src/render/pages/createCollectionPageExports'
+import { fakeLocalizedFind, type LocalizedDoc } from './fakeLocalizedFind'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/cache', () => ({ cacheLife: () => {}, cacheTag: () => {} }))
@@ -14,7 +15,7 @@ vi.mock('@justanarthur/payload-plugin-seo/next-metadata', () => ({
 const rendered = vi.hoisted(() => ({ current: null as unknown }))
 vi.mock('../src/render/renderWWWModule', () => ({ renderWWWDataModule: () => rendered.current }))
 
-type Doc = { id: number; slugs: Record<string, string | null> }
+type Doc = LocalizedDoc
 
 // id 1 is the index document: an empty slug in en/uk, and untranslated (null) in de.
 // id 4 claims the empty slug in en/uk too, so the enumeration has to pick one of the two.
@@ -28,44 +29,15 @@ const docs: Doc[] = [
   { id: 4, slugs: { en: '', uk: '', de: 'extra' } }
 ]
 
-const slugIn = (doc: Doc, locale: string) => doc.slugs[locale] ?? null
-
-type SlugWhere = Record<string, { equals?: string | null }>
-
-type FindArgs = {
-  locale: string
-  limit?: number
-  where?: SlugWhere & { or?: SlugWhere[] }
-}
-
-// payload's where clause reads the locale's own column — no fallback, so null only matches null.
-// `slug.<locale>` reads that locale's column instead
-function matches(doc: Doc, locale: string, where: SlugWhere & { or?: SlugWhere[] }): boolean {
-  if (where.or) return where.or.some((clause) => matches(doc, locale, clause))
-  return Object.entries(where).every(([path, { equals }]) => {
-    const [, pathLocale = locale] = path.split('.')
-    return slugIn(doc, pathLocale) === (equals ?? null)
-  })
-}
-
-const find = vi.fn(async ({ locale, limit, where }: FindArgs) => {
-  const matching = where ? docs.filter((doc) => matches(doc, locale, where)) : docs
-  const page = limit ? matching.slice(0, limit) : matching
-  return { docs: page, totalDocs: matching.length, page: 1, totalPages: 1 }
-})
-
-const findByID = async ({ id, locale }: { id: number; locale: string }) => {
-  const doc = docs.find((d) => d.id === id)
-  if (!doc) return null
-  return { id: doc.id, slug: locale === 'all' ? doc.slugs : slugIn(doc, locale) }
-}
+const { find: findDocs, findByID } = fakeLocalizedFind(docs)
+const find = vi.fn(findDocs)
 
 vi.mock('payload', () => ({
   getPayload: async () => ({
     config: {
       collections: [],
       globals: [],
-      localization: { localeCodes: ['en', 'uk', 'de'] },
+      localization: { localeCodes: ['en', 'uk', 'de'], defaultLocale: 'en' },
       custom: { payloadRevalidate: { lists: {}, options: {} } }
     },
     find,

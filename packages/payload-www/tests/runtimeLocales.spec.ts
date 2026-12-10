@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { fakeLocalizedFind, type LocalizedDoc } from './fakeLocalizedFind'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/cache', () => ({ cacheLife: () => {}, cacheTag: () => {} }))
@@ -18,7 +19,7 @@ vi.mock('@justanarthur/payload-plugin-seo/root-jsonld', () => ({ RootJsonLd: () 
 // renders the document it was handed, so a page test can tell which document was found
 vi.mock('../src/render/renderWWWModule', () => ({ renderWWWDataModule: (doc: unknown) => doc }))
 
-type Doc = { id: number; slugs: Record<string, string | null> }
+type Doc = LocalizedDoc
 
 const docs: Doc[] = [
   { id: 1, slugs: { en: '', sk: '', cs: '' } },
@@ -27,23 +28,15 @@ const docs: Doc[] = [
   { id: 3, slugs: { en: 'careers', sk: null } }
 ]
 
-const find = vi.fn(async ({ locale, where }: { locale: string; where?: { slug?: { equals?: string | null } } }) => {
-  const matching = where?.slug ? docs.filter((doc) => (doc.slugs[locale] ?? null) === (where.slug?.equals ?? null)) : docs
-  return { docs: matching.map((doc) => ({ id: doc.id, slug: doc.slugs[locale] })), totalDocs: matching.length, page: 1, totalPages: 1 }
-})
-
-const findByID = async ({ id, locale }: { id: number; locale: string }) => {
-  const doc = docs.find((d) => d.id === id)
-  if (!doc) return null
-  return { id: doc.id, slug: locale === 'all' ? doc.slugs : doc.slugs[locale] }
-}
+const { find: findDocs, findByID } = fakeLocalizedFind(docs)
+const find = vi.fn(findDocs)
 
 vi.mock('payload', () => ({
   getPayload: async () => ({
     config: {
       collections: [],
       globals: [],
-      localization: { localeCodes: ['en', 'sk', 'cs'] },
+      localization: { localeCodes: ['en', 'sk', 'cs'], defaultLocale: 'en' },
       custom: { payloadRevalidate: { lists: {}, options: {} } }
     },
     find,
@@ -53,7 +46,7 @@ vi.mock('payload', () => ({
 
 const { createCollectionPageExports } = await import('../src/render/pages/createCollectionPageExports')
 const { createRootLayoutExports } = await import('../src/render/pages/createRootLayoutExports')
-const { seedPayloadCache } = await import('../src/render/metadata/query')
+const { queryHomeDocs, seedPayloadCache } = await import('../src/render/metadata/query')
 const { narrowRouting, resolveRouting } = await import('../src/render/pages/utils/resolveRouting')
 const { buildLocalizedPath } = await import('../src/render/pages/utils/buildLocalizedPath')
 const { linkHref } = await import('../src/render/pages/utils/linkHref')
@@ -146,7 +139,11 @@ describe('createCollectionPageExports with resolveLocales', () => {
   })
 
   it('builds the sitemap in the runtime default locale', async () => {
+    find.mockClear()
     const sitemap = await pageExports({ resolveLocales }).generateSitemap()
+
+    // one listing scan, not one per served locale: the alternates carry the other locales' urls
+    expect(find.mock.calls.filter(([args]) => !args.where)).toEqual([[expect.objectContaining({ locale: 'sk' })]])
 
     expect(sitemap.map((entry) => entry.url)).toEqual([siteUrl, `${siteUrl}/o-nas`, `${siteUrl}/en/careers`])
     expect(Object.keys(sitemap[1].alternates?.languages ?? {})).not.toContain('cs')
@@ -189,6 +186,59 @@ describe('createCollectionPageExports with resolveLocales', () => {
     }
     expect(alternates.canonical).toBe(`${siteUrl}/about`)
     expect(alternates.languages.cs).toBe(`${siteUrl}/cs/o-nas-cs`)
+  })
+})
+
+// swaps the collection's documents for one test
+async function withDocs(replacement: Doc[], run: () => Promise<void>) {
+  const saved = docs.splice(0, docs.length, ...replacement)
+  try {
+    await run()
+  } finally {
+    docs.splice(0, docs.length, ...saved)
+  }
+}
+
+describe('home page resolution', () => {
+  it('serves each locale root the document storing an empty slug there, else the one storing it in the default locale', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // payload's default locale is en: id 2 stores '' there, id 1 only in sk, nobody in cs
+    await withDocs([
+      { id: 1, slugs: { en: null, sk: '', cs: null } },
+      { id: 2, slugs: { en: '', sk: null, cs: null } },
+      { id: 3, slugs: { en: 'about', sk: 'o-nas', cs: null } }
+    ], async () => {
+      expect(await queryHomeDocs({ collectionSlug: 'pages' })).toEqual({ ids: { sk: 1, en: 2, cs: 2 }, candidates: [1, 2] })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('documents 1, 2 all store an empty slug'))
+
+      const sitemap = await pageExports({ resolveLocales }).generateSitemap()
+      expect(sitemap.map((entry) => entry.url)).toEqual([siteUrl, `${siteUrl}/en`, `${siteUrl}/o-nas`])
+      expect(sitemap[0].alternates?.languages).toEqual({ sk: siteUrl, 'x-default': siteUrl })
+    })
+    warn.mockRestore()
+  })
+
+  it('falls back to the lowest id when no document stores an empty slug in the default locale', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await withDocs([
+      { id: 5, slugs: { en: null, sk: '' } },
+      { id: 4, slugs: { en: null, cs: '' } }
+    ], async () => {
+      expect((await queryHomeDocs({ collectionSlug: 'pages' })).ids).toEqual({ en: 4, sk: 5, cs: 4 })
+    })
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+  })
+
+  it('names a collection with pages but no home page when building the sitemap', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await withDocs([{ id: 3, slugs: { en: 'about', sk: 'o-nas' } }], async () => {
+      const sitemap = await pageExports({ resolveLocales }).generateSitemap()
+
+      expect(sitemap.map((entry) => entry.url)).toEqual([`${siteUrl}/o-nas`])
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("no document stores an empty slug"))
+    })
+    error.mockRestore()
   })
 })
 

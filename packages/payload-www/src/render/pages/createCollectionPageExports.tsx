@@ -3,7 +3,7 @@ import type { ImportMap, SanitizedConfig } from 'payload'
 import type { ReactNode } from 'react'
 import * as React from 'react'
 import { isIndexSlug, paramsSlugToSlug, shapeHasIndexPath, type SlugShape, slugToParamsSlug } from '../metadata/slug'
-import { queryAllDocs, queryAllLocaleSlugs, queryDoc, RENDER_DEPTH, seedPayloadCache } from '../metadata/query'
+import { type HomeDocs, queryAllDocs, queryAllLocaleSlugs, queryDoc, queryHomeDocs, RENDER_DEPTH, seedPayloadCache } from '../metadata/query'
 import { setRequestLocale } from "next-intl/server"
 import { type GenerateStaticParamsProps, NextPageProps } from "./utils/checkParams"
 import { buildAlternates, type PagePathPrefix, resolvePagePathPrefix, RoutingConfig } from "./utils/buildLocalizedPath"
@@ -104,6 +104,18 @@ export function createCollectionPageExports<S extends string = 'pages'>(
 
   const getRouting = () => resolveRouting(routing, resolveLocales)
 
+  // the locales whose root serves the document
+  const homeLocalesOf = ({ ids }: HomeDocs, id: unknown) =>
+    Object.keys(ids).filter(locale => ids[locale] === id)
+
+  async function alternatesOf(locale: string, routing: RoutingConfig, id: number | string) {
+    const [localesSlug, homes] = await Promise.all([
+      queryAllLocaleSlugs({ id, collectionSlug }),
+      queryHomeDocs({ collectionSlug })
+    ])
+    return buildAlternates(locale, localesSlug ?? {}, pagePathPrefix, { routing, siteUrl, homeLocales: homeLocalesOf(homes, id) })
+  }
+
   async function fetchDoc(locale: string, slug: string) {
     return queryDoc({
       slug,
@@ -158,19 +170,14 @@ export function createCollectionPageExports<S extends string = 'pages'>(
 
     const doc = await fetchDoc(locale, slug)
 
-    const [localesSlug, siteDefaults] = await Promise.all([
-      doc
-        ? queryAllLocaleSlugs({
-          id: doc.id,
-          collectionSlug
-        })
-        : Promise.resolve({} as Record<string, string> | null),
+    const [docAlternates, siteDefaults] = await Promise.all([
+      doc ? alternatesOf(locale, routing, doc.id) : Promise.resolve(null),
       createSiteDefaults({ config: _payloadConfig, locale })
     ])
 
-    if (!doc) return {}
+    if (!doc || !docAlternates) return {}
 
-    const { languages, canonical } = buildAlternates(locale, localesSlug ?? {}, pagePathPrefix, { routing, siteUrl })
+    const { languages, canonical } = docAlternates
     // the document read has no slug in this locale and isn't the home page, so it has no page here
     if (canonical === undefined) return {}
     const alternates = { languages, canonical }
@@ -219,6 +226,27 @@ export function createCollectionPageExports<S extends string = 'pages'>(
   }
 
   /**
+   * Every published document of the collection, read in `docLocale`, with its alternates and its
+   * canonical URL there (`undefined` when it has no page in that locale).
+   */
+  async function readDocs(docLocale: string, routing: RoutingConfig) {
+    const [docs, homes] = await Promise.all([
+      queryAllDocs({ collectionSlug, locale: docLocale }),
+      queryHomeDocs({ collectionSlug })
+    ])
+
+    const entries = await Promise.all(docs.map(async doc => {
+      const localesSlug = (await queryAllLocaleSlugs({ id: doc.id, collectionSlug })) ?? {}
+      const { languages, canonical } = buildAlternates(docLocale, localesSlug, pagePathPrefix, {
+        routing, siteUrl, homeLocales: homeLocalesOf(homes, doc.id)
+      })
+      return { doc: doc as Record<string, any>, languages, canonical, lastModified: doc.updatedAt || new Date() }
+    }))
+
+    return { entries, homes }
+  }
+
+  /**
    * Every published document of the collection that has a page in `locale` (the served default
    * when omitted), with its canonical URL there. Documents without a slug of their own in that
    * locale are left out, the default locale included: only the home page lives at a locale root.
@@ -229,29 +257,9 @@ export function createCollectionPageExports<S extends string = 'pages'>(
     const docLocale = locale ?? routing.defaultLocale
     if (!routing.locales.includes(docLocale)) return []
 
-    const docs = await queryAllDocs({
-      collectionSlug,
-      locale: docLocale
-    })
-
-    const entries = await Promise.all(docs.map(async doc => {
-      const localesSlug = (await queryAllLocaleSlugs({
-        id: doc.id,
-        collectionSlug
-      })) ?? {}
-
-      const { languages, canonical } = buildAlternates(docLocale, localesSlug, pagePathPrefix, { routing, siteUrl })
-      if (canonical === undefined) return null
-
-      return ({
-        doc: doc as Record<string, any>,
-        url: canonical,
-        alternates: { languages, canonical },
-        lastModified: doc.updatedAt || new Date()
-      })
-    }))
-
-    return entries.filter(entry => entry !== null)
+    const { entries } = await readDocs(docLocale, routing)
+    return entries.flatMap(({ doc, languages, canonical, lastModified }) =>
+      canonical === undefined ? [] : [{ doc, url: canonical, alternates: { languages, canonical }, lastModified }])
   }
 
   /**
@@ -280,8 +288,7 @@ export function createCollectionPageExports<S extends string = 'pages'>(
     const doc = await fetchDoc(locale, paramsSlugToSlug(segments, slugShape))
     if (!doc) return null
 
-    const localesSlug = (await queryAllLocaleSlugs({ id: doc.id, collectionSlug })) ?? {}
-    const { languages, canonical } = buildAlternates(locale, localesSlug, pagePathPrefix, { routing, siteUrl })
+    const { languages, canonical } = await alternatesOf(locale, routing, doc.id)
     if (canonical === undefined) return null
     // another locale's slug (/sk/about) or a non-canonical form (/en/x under as-needed) is not
     // this document's URL: the page itself redirects those
@@ -294,19 +301,24 @@ export function createCollectionPageExports<S extends string = 'pages'>(
   /**
    * One entry per document, at its URL in the default locale, with every locale it has a page in as
    * an alternate. A document missing from the default locale is listed at its URL in the first
-   * served locale it has a page in, so it neither drops out nor lands on the home page's URL.
+   * served locale it has a page in, so it neither drops out nor lands on the home page's URL. One
+   * listing read, in the default locale: the alternates already carry every other locale's URL.
    */
   async function generateSitemap(): Promise<MetadataRoute.Sitemap> {
-    const { locales, defaultLocale } = await getRouting()
-    const listings = await Promise.all(
-      [defaultLocale, ...locales.filter(locale => locale !== defaultLocale)].map(locale => listDocs(locale))
-    )
+    const routing = await getRouting()
+    const { entries, homes } = await readDocs(routing.defaultLocale, routing)
 
-    const byDoc = new Map<unknown, CollectionDocEntry>()
-    for (const entry of listings.flat())
-      if (!byDoc.has(entry.doc.id)) byDoc.set(entry.doc.id, entry)
+    // without a home page an optional catch-all route serves nothing at "/": say why, loudly
+    if (shapeHasIndexPath(slugShape) && entries.length && !homes.candidates.length)
+      console.error(
+        `[payload-www] ${collectionSlug}: no document stores an empty slug, so no home page is served at the ` +
+        `locale roots and none is in the sitemap. Set the home page's slug to empty.`
+      )
 
-    return [...byDoc.values()].map(({ url, alternates, lastModified }) => ({ url, alternates, lastModified }))
+    return entries.flatMap(({ languages, canonical, lastModified }) => {
+      const url = canonical ?? routing.locales.map(locale => languages[locale]).find(Boolean)
+      return url === undefined ? [] : [{ url, alternates: { languages, canonical: url }, lastModified }]
+    })
   }
 
   generateSitemap.getServerSideURL = getServerSideURL

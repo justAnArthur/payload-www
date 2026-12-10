@@ -5,7 +5,6 @@ import {
   buildAlternates,
   buildLocalizedPath,
   buildLocalizedPaths,
-  isHomeDoc,
   resolvePagePathPrefix,
   type RoutingConfig
 } from '../src/render/pages/utils/buildLocalizedPath'
@@ -65,15 +64,22 @@ describe('buildLocalizedPaths', () => {
     expect(paths.cs).toBeUndefined()
   })
 
+  const allLocales = { routing, homeLocales: routing.locales }
+
   it('keeps every locale on the home page, where a blank slug is legitimate', () => {
-    const paths = buildLocalizedPaths({ en: '', sk: '', cs: '' }, undefined, { routing })
+    const paths = buildLocalizedPaths({ en: '', sk: '', cs: '' }, undefined, allLocales)
 
     expect(paths).toEqual({ en: '', sk: '/sk', cs: '/cs' })
   })
 
-  it('keeps the home page at every locale root, ones it stores no slug for included', () => {
-    expect(buildLocalizedPaths({ en: '', sk: null }, undefined, { routing }))
+  it('keeps the home page at every locale root it serves, ones it stores no slug for included', () => {
+    expect(buildLocalizedPaths({ en: '', sk: null }, undefined, allLocales))
       .toEqual({ en: '', sk: '/sk', cs: '/cs' })
+  })
+
+  it('gives a blank slug no path in a locale whose root serves another document', () => {
+    expect(buildLocalizedPaths({ en: '', sk: null }, undefined, { routing, homeLocales: ['en'] }))
+      .toEqual({ en: '' })
   })
 
   // an sk-default site with a page written only in English: no sk slug does not make it the home page
@@ -82,14 +88,6 @@ describe('buildLocalizedPaths', () => {
 
     expect(buildLocalizedPaths({ en: 'careers' }, undefined, { routing: skRouting })).toEqual({ en: '/en/careers' })
     expect(buildLocalizedPaths({ sk: null, en: 'careers' }, undefined, { routing: skRouting })).toEqual({ en: '/en/careers' })
-  })
-})
-
-describe('isHomeDoc', () => {
-  it('is the document storing an empty slug, not one missing a slug', () => {
-    expect(isHomeDoc({ sk: '', en: null })).toBe(true)
-    expect(isHomeDoc({ sk: null, en: 'careers' })).toBe(false)
-    expect(isHomeDoc({ en: 'careers' })).toBe(false)
   })
 })
 
@@ -121,7 +119,7 @@ describe('buildAlternates', () => {
 
   it('canonicalises the home page to the bare site url', () => {
     const { canonical, languages } = buildAlternates(
-      'en', { en: '', sk: '', cs: '' }, undefined, { routing, siteUrl }
+      'en', { en: '', sk: '', cs: '' }, undefined, { routing, siteUrl, homeLocales: routing.locales }
     )
 
     expect(canonical).toBe('https://www.camasys.com')

@@ -135,7 +135,7 @@ export type QueryDocArgs =
 export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs<S>): Promise<DataFromCollectionSlug<S> | null> {
   'use cache'
   cacheLife('weeks')
-  const { findDoc, payload } = await requireCacheHelpers()
+  const { findDoc } = await requireCacheHelpers()
   const slugField = args.slugField ?? 'slug'
   const find = (where: Where) => findDoc(args.collectionSlug as CollectionSlug, {
     where,
@@ -148,15 +148,72 @@ export async function queryDocBySlug<S extends string>(args: QueryCollectionArgs
 
   const result = await find({ [slugField]: { equals: args.slug } })
   // a where clause reads the locale's own column, so the home page misses on '' in a locale it
-  // was never written in (that column is null). look for the document storing '' in any locale
-  // then: a null slug alone also marks every other document missing from this locale, and those
-  // have no page here.
-  const localeCodes = payload.config.localization ? payload.config.localization.localeCodes : []
-  const doc = result ?? (isIndexSlug(args.slug) && localeCodes.length
-    ? await find({ or: localeCodes.map(code => ({ [`${slugField}.${code}`]: { equals: '' } })) })
-    : null)
+  // was never written in (that column is null). serve the home page queryHomeDocs picks for the
+  // locale then: a null slug alone also marks every other document missing from this locale
+  const homeId = !result && isIndexSlug(args.slug)
+    ? (await queryHomeDocs({ collectionSlug: args.collectionSlug, slugField })).ids[args.locale]
+    : undefined
+  const doc = result ?? (homeId !== undefined ? await find({ id: { equals: homeId } }) : null)
 
   return (doc ?? null) as unknown as DataFromCollectionSlug<S> | null
+}
+
+type DocId = number | string
+
+export type HomeDocs = {
+  /** The document served at each locale root, by locale. A locale with no home page is absent. */
+  ids: Record<string, DocId>
+  /** Every document storing an empty slug in some locale, lowest id first. */
+  candidates: DocId[]
+}
+
+/**
+ * The home page of a collection in every locale: the document storing an empty slug there, which
+ * the unique slug field allows once per locale. In a locale no document stores '' in, it is the
+ * document storing '' in payload's default locale, else the one with the lowest id. Several
+ * documents storing '' (in different locales) are logged, since that is usually an editing mistake.
+ * One cached read for the whole collection.
+ */
+export async function queryHomeDocs(args: { collectionSlug: string; slugField?: string }): Promise<HomeDocs> {
+  'use cache'
+  cacheLife('weeks')
+  const { payload } = await requireCacheHelpers()
+  const localization = payload.config.localization
+  // an unlocalized slug field has one column: the plain '' lookup in queryDocBySlug finds the home page
+  if (!localization) return { ids: {}, candidates: [] }
+
+  const slugField = args.slugField ?? 'slug'
+  const { localeCodes, defaultLocale } = localization
+  const { docs } = await queryDocs({
+    collectionSlug: args.collectionSlug,
+    locale: 'all',
+    where: { or: localeCodes.map(code => ({ [`${slugField}.${code}`]: { equals: '' } })) },
+    select: { [slugField]: true },
+    sort: 'id',
+    limit: 0,
+    depth: 0
+  })
+
+  const candidates = (docs as unknown as Record<string, unknown>[]).map(doc => ({
+    id: doc.id as DocId,
+    slugs: (doc[slugField] ?? {}) as Record<string, string | null | undefined>
+  }))
+  const primary = candidates.find(({ slugs }) => slugs[defaultLocale] === '') ?? candidates[0]
+
+  if (candidates.length > 1)
+    console.warn(
+      `[payload-www] ${args.collectionSlug}: documents ${candidates.map(({ id }) => id).join(', ')} all store an empty ` +
+      `slug, so each is the home page of the locales it stores it in. In the other locales the home page is ` +
+      `${primary.id}. Give all but one of them a slug if that's not intended.`
+    )
+
+  const ids: Record<string, DocId> = {}
+  for (const code of localeCodes) {
+    const home = candidates.find(({ slugs }) => slugs[code] === '') ?? primary
+    if (home) ids[code] = home.id
+  }
+
+  return { ids, candidates: candidates.map(({ id }) => id) }
 }
 
 export async function queryGlobal<G extends string>(args: QueryGlobalArgs<G>): Promise<DataFromGlobalSlug<G> | null> {
