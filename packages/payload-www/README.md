@@ -540,6 +540,7 @@ delete / publish of a Payload doc revalidates the cached render without manual r
 import { link, linkGroup, appearanceOptions, slugField } from '@justanarthur/payload-www/fields'
 
 // link({ extraFields: [...] })        — append host fields (description, navHover, …)
+// link({ skipUrlTranslation: true })  — keep a per-locale custom URL out of auto-translation
 // linkGroup({ appearances: ['default', 'outline'] })
 // slugField({ useAsTitle: 'title', nested: true })   — slug that follows the title until unlocked
 // appearanceOptions                    — for selects that should match link `appearances`
@@ -548,6 +549,14 @@ import { link, linkGroup, appearanceOptions, slugField } from '@justanarthur/pay
 `link({ extraFields })` is the extension point for host-specific nav-link shapes. The lib's
 `createHeaderGlobal` / `createFooterGlobal` accept `navColumnLinkFields` / `navItemLinkFields` that
 are forwarded into their `navColumn` / `navItem` blocks.
+
+`link({ skipUrlTranslation: true })` marks the custom URL with the translator's
+`custom: { translator: { skip: true } }`: auto-translation never copies the source locale's URL
+into another locale, and the review view doesn't count it. Use it where the URL differs per
+locale, such as a path or another domain per site. It is off by default: a custom link requires its
+URL, so when a locale has no value yet (a new locale, or rows built from the source), its first
+translation fails as invalid until an editor fills the URL in. An external URL that is the same
+everywhere, and an internal link (`reference`, resolved per locale), need no skip.
 
 `slugField({ useAsTitle, nested })` is a localized, unique slug. With `useAsTitle` it pairs the
 slug with a hidden, localized `slugLock` checkbox and renders an admin field with a Lock / Unlock
