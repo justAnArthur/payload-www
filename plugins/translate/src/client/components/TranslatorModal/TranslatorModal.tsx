@@ -1,6 +1,6 @@
 import './styles.css'
 
-import { Modal } from '@payloadcms/ui'
+import { Modal, XIcon } from '@payloadcms/ui'
 
 import { useTranslator } from '../../providers/Translator/context'
 import { Content } from './Content'
@@ -13,7 +13,9 @@ export const TranslatorModal = () => {
   return (
     <Modal className={'translator__modal'} slug={modalSlug}>
       <div className={'translator__wrapper'}>
-        <button aria-label="Close" className={'translator__close'} onClick={closeTranslator}/>
+        <button aria-label="Close" className={'translator__close'} onClick={closeTranslator} type="button">
+          <XIcon/>
+        </button>
         <Content/>
       </div>
     </Modal>
