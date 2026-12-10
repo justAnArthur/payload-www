@@ -144,6 +144,7 @@ export const translateOperation = async (args: TranslateOperationArgs) => {
   traverseFields({
     dataFrom,
     emptyOnly: args.emptyOnly,
+    fillOwnRows: args.fillOwnRows,
     retranslateIdentical: args.retranslateIdentical,
     isWrongLanguage,
     fields: config.fields,

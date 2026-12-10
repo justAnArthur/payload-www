@@ -97,6 +97,8 @@ export const TranslatorProvider = ({ children }: { children: ReactNode }) => {
       collectionSlug,
       data: reduceFieldsToValues(data, true),
       emptyOnly,
+      // the editor reviews the result before saving, so empty fields in the locale's own rows are filled too
+      fillOwnRows: emptyOnly,
       globalSlug,
       id: id === null ? undefined : id,
       locale: locale.code,

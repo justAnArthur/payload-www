@@ -25,6 +25,13 @@ const asObject = (value: unknown) =>
 type TraverseArgs = {
   dataFrom: Record<string, unknown>
   emptyOnly?: boolean
+  /**
+   * with `emptyOnly`, also fill empty fields in rows the target locale already has, where they line
+   * up with the source. the editor's "translate only empty fields" button sets it: the editor sees
+   * the result before saving. a publish job leaves those rows alone, since an empty field there
+   * may be the locale's choice
+   */
+  fillOwnRows?: boolean
   /** with `emptyOnly`, also replace targets that still hold the source copy */
   retranslateIdentical?: boolean
   /** with `retranslateIdentical`, also replace targets written in another language; the path enables cross-locale matching */
@@ -79,6 +86,7 @@ export const traverseFields = (args: TraverseArgs) => {
   const {
     dataFrom,
     emptyOnly,
+    fillOwnRows,
     retranslateIdentical,
     isWrongLanguage,
     fields,
@@ -247,10 +255,14 @@ export const traverseFields = (args: TraverseArgs) => {
 
         // the target locale has its own rows. no mode adds, drops or reorders them: rows carry no
         // link to their source row, so a row the locale added on purpose (an extra nav or legal link,
-        // its own office) can't be told apart from an out-of-date one. rows that line up with the
-        // source by position and block type are walked like any other fields, by mode: `missing`
-        // fills their empty fields. anything else is left alone, and not reported to the review
-        // view either, since no job would change it
+        // its own office) can't be told apart from an out-of-date one. for the same reason a field
+        // left empty in such a row may be the locale's choice, or belong to a different row that
+        // only sits at the same index: `missing`, which only fills what the target lacks, leaves
+        // the whole field alone, unless `fillOwnRows` says an editor is looking at the result.
+        // `untranslated` and `all` walk rows that line up with the source by position and block
+        // type and change their text by mode. anything else is left alone, and not reported to the
+        // review view either, since no job would change it
+        if (emptyOnly && !retranslateIdentical && !fillOwnRows) break
         if (sameShape(rowsFrom, storedRows, isBlocks) && sameShape(rowsFrom, current, isBlocks))
           walk(current, stored ? storedRows : undefined)
 

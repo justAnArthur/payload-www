@@ -200,4 +200,11 @@ describe('linkHref', () => {
     expect(linkHref({ type: 'reference', reference: { relationTo: 'pages', value: 4 } })).toBeUndefined()
     expect(linkHref(undefined)).toBeUndefined()
   })
+
+  it('returns nothing for a doc with no slug in the locale instead of the home page', () => {
+    const noSlug = (slug: null | undefined) => ({ type: 'reference', reference: { relationTo: 'pages', value: { id: 4, slug } } })
+    expect(linkHref(noSlug(null), { locale: 'en', routing: narrowed })).toBeUndefined()
+    expect(linkHref(noSlug(undefined), { locale: 'en', routing: narrowed })).toBeUndefined()
+    expect(linkHref({ type: 'reference', reference: { id: 4 } })).toBeUndefined()
+  })
 })

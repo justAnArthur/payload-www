@@ -19,6 +19,13 @@ export type TranslateArgs = {
   collectionSlug?: string
   data?: Record<string, any>
   emptyOnly?: boolean
+  /**
+   * with `emptyOnly`, also fill empty fields in rows the target locale already has, where they line
+   * up with the source. the editor's "translate only empty fields" button sets it: the editor sees
+   * the result before saving. a publish job leaves those rows alone, since an empty field there
+   * may be the locale's choice
+   */
+  fillOwnRows?: boolean
   globalSlug?: string
   /** with `emptyOnly`, also replace fields that still hold the source copy */
   retranslateIdentical?: boolean

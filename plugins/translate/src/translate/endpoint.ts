@@ -11,7 +11,7 @@ export const translateEndpoint: PayloadHandler = async (req) => {
 
   const args: TranslateEndpointArgs = await req.json()
 
-  const { collectionSlug, data, emptyOnly, globalSlug, id, locale, localeFrom, resolver } = args
+  const { collectionSlug, data, emptyOnly, fillOwnRows, globalSlug, id, locale, localeFrom, resolver } = args
 
   // only the entities the plugin was configured for, so it can't read or bill for anything else
   const pluginConfig = req.payload.config.custom?.translator as TranslatorConfig | undefined
@@ -25,6 +25,7 @@ export const translateEndpoint: PayloadHandler = async (req) => {
     collectionSlug,
     data,
     emptyOnly,
+    fillOwnRows,
     globalSlug,
     id,
     locale,

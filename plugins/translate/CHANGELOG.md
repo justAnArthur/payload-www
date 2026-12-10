@@ -47,6 +47,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`missing` mode filled empty fields in rows a target locale already had.** A localized array or
+  blocks field whose rows lined up with the source (same count and block types) had its empty
+  fields filled on every publish, so a locale with a layout of its own (a page with its own blocks
+  per locale, its own menu) got source text in fields it left empty on purpose, or in a different
+  row that only sat at the same index. `missing` now leaves such a field alone entirely, as 5.0.1
+  did: it copies and translates the source rows only into a target locale that has none.
+  `untranslated` and `all` still fill empty fields in rows that line up; run `untranslated` for a
+  field added to a block later.
+  The editor's *only empty fields* button keeps filling them: it sends the new `fillOwnRows`
+  option with `missing`, since the editor sees the result before saving. A publish never sets it.
+
 - **`missing` mode (the default, and what every publish runs) overwrote existing translations.**
   Its contract is "fill only empty fields; never touch a value the target locale already has,
   slugs included", but several kinds of value were not covered by it:

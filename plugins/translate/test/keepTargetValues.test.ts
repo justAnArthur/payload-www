@@ -193,16 +193,35 @@ describe('a localized array or blocks field the target locale already has rows i
     })
   }
 
-  it('fills only the empty leaves of rows that line up in missing mode', () => {
+  it('leaves rows that line up alone in missing mode, their empty fields included', () => {
     const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: null }, { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }] }
+    const before = structuredClone(target)
 
-    const { values } = run('missing', layoutFields, {
+    const { values, syncedValues } = run('missing', layoutFields, {
       layout: [{ id: 'en1', blockType: 'hero', title: 'Welcome', image: 4 }, { id: 'en2', blockType: 'offices', heading: 'Offices' }]
     }, target)
 
-    expect(values.map((v) => v.path)).toEqual(['layout[0](hero).title'])
+    expect(values).toHaveLength(0)
+    expect(syncedValues.count).toBe(0)
+    expect(target).toEqual(before)
+  })
+
+  it("fills empty leaves in rows that line up for the editor's empty-fields button, and keeps set values", () => {
+    const target = { layout: [{ id: 'cs1', blockType: 'hero', title: '', image: 5 }, { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }] }
+    const values: ValueToTranslate[] = []
+    traverseFields({
+      ...translateModeArgs('missing'),
+      fillOwnRows: true,
+      dataFrom: { layout: [{ id: 'en1', blockType: 'hero', title: 'Welcome', image: 4 }, { id: 'en2', blockType: 'offices', heading: 'Offices' }] },
+      fields: layoutFields,
+      translatedData: target,
+      valuesToTranslate: values,
+      syncedValues: { count: 0 }
+    })
+    values.forEach((each) => each.onTranslate(`T(${each.value})`))
+
     expect(target.layout).toEqual([
-      { id: 'cs1', blockType: 'hero', title: 'T(Welcome)', image: 4 },
+      { id: 'cs1', blockType: 'hero', title: 'T(Welcome)', image: 5 },
       { id: 'cs2', blockType: 'offices', heading: 'Pobočky' }
     ])
   })
