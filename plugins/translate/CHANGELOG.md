@@ -26,6 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   queue (which used to queue jobs with no resolver). Auto-translate logs the same message and
   skips, as before.
 
+- With the translate jobs registered (`review` or `autoTranslate` on), the host's own `jobs`
+  options are no longer overwritten:
+  - **Breaking:** `jobs.deleteJobOnComplete: true` in the host config throws at startup. The
+    translator used to set it to `false` silently; the review view needs finished jobs.
+  - A host's `jobs.jobsCollectionOverrides` now runs (after the translator's) instead of being
+    dropped, and can hide the jobs collection again.
+  - Hosts with `autoTranslate: false` and `review` on now see **Payload Jobs** under **System**
+    in the admin nav, as hosts with `autoTranslate` on already did.
+- The review view fails with an error naming the missing jobs when something removed the
+  translate workflow or the `payload-jobs` collection from the config, instead of quietly
+  showing no job progress.
+
 ### Fixed
 
 - **Bulk translation works with `autoTranslate: false`.** The translate task and workflow were

@@ -182,6 +182,19 @@ plugin does not run them and does not set `jobs.autoRun`. A host needs one of:
 Without either, jobs stay queued until an editor clicks *Run a batch now* in the review view, which
 runs three at a time in that request.
 
+### The jobs config the translator sets
+
+When it registers the jobs, the translator also sets two `jobs` options and keeps the rest of the
+host's `jobs` config:
+
+- `deleteJobOnComplete: false`: finished jobs stay, so the review view can show each document's
+  last translation run. A host that sets `deleteJobOnComplete: true` gets an error at startup
+  instead of having it silently turned off.
+- `jobsCollectionOverrides`: shows the **Payload Jobs** collection in the admin nav under
+  **System** (Payload hides it by default), so editors can see queued and failed translations.
+  A host's own `jobsCollectionOverrides` still runs, after this, and has the last word; return
+  `admin: { ...defaultJobsCollection.admin, hidden: true }` from it to hide the collection again.
+
 ### Migration when turning on jobs
 
 Registering a task or workflow makes Payload add the `payload-jobs` collection. On postgres and

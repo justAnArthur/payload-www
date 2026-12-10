@@ -4,18 +4,11 @@ import { APIError } from 'payload'
 import { findEntityWithConfig } from '../translate/findEntityWithConfig'
 import { translateOperation } from '../translate/operation'
 import type { TranslatorConfig } from '../types'
-import { hasTranslateWorkflow, queueBulkTranslation, runQueuedTranslations } from './bulk'
+import { hasTranslateWorkflow, JOBS_NOT_REGISTERED_MESSAGE, queueBulkTranslation, runQueuedTranslations } from './bulk'
 import { parseEntityKey, readLocales } from './loadReview'
 import { recordTranslationStatus } from './recordTranslationStatus'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { isTranslateMode, translateModeArgs } from '../utils/translateMode'
-
-/**
- * the plugin registers the translate workflow whenever `review` is on, so this only fires when
- * something later in the config removed it or the jobs collection
- */
-const JOBS_NOT_REGISTERED_MESSAGE =
-  'The translate workflow or the payload-jobs collection is missing from the Payload config. The translator registers them when review or autoTranslate is on; check that no later plugin or config step replaces `jobs`.'
 
 type ReviewRequest = { entity?: string; locale?: string; mode?: string }
 

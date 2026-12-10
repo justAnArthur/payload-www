@@ -23,14 +23,20 @@ mock.module('../src/review/loadReview', () => ({
 const { AUTO_TRANSLATE_MARKER, translator } = await import('../src/index')
 const { TRANSLATE_TASK_SLUG, TRANSLATE_WORKFLOW_SLUG } = await import('../src/jobs/constants')
 
-const hostConfig = (): Config => ({
+const { loadJobsProgress } = await import('../src/review/bulk')
+
+const hostConfig = (jobs?: Config['jobs']): Config => ({
   collections: [{ slug: 'pages', fields: [{ name: 'title', type: 'text', localized: true }] }],
   globals: [{ slug: 'header', fields: [{ name: 'label', type: 'text', localized: true }] }],
-  localization: { defaultLocale: 'en', locales: ['en', 'sk', 'cs'] }
+  localization: { defaultLocale: 'en', locales: ['en', 'sk', 'cs'] },
+  ...(jobs ? { jobs } : {})
 }) as Config
 
-const build = (options: { autoTranslate?: boolean; review?: boolean }) =>
-  translator({ collections: ['pages'] as never, globals: ['header'] as never, resolvers: [{ key: 'copy', resolve: async () => ({ success: false }) }], ...options })(hostConfig()) as Config
+const build = (options: { autoTranslate?: boolean; review?: boolean }, jobs?: Config['jobs']) =>
+  translator({ collections: ['pages'] as never, globals: ['header'] as never, resolvers: [{ key: 'copy', resolve: async () => ({ success: false }) }], ...options })(hostConfig(jobs)) as Config
+
+// what payload passes to jobsCollectionOverrides: its default jobs collection, hidden in the System group
+const defaultJobsCollection = (): CollectionConfig => ({ slug: 'payload-jobs', admin: { group: 'System', hidden: true }, fields: [] })
 
 const hasAutoTranslateHook = (entity: CollectionConfig | GlobalConfig | undefined) =>
   [entity?.hooks?.afterChange ?? []].flat().some((hook) => Boolean((hook as { [AUTO_TRANSLATE_MARKER]?: true })[AUTO_TRANSLATE_MARKER]))
@@ -63,6 +69,64 @@ describe('translator plugin config', () => {
 
     expect(config.jobs).toBeUndefined()
     expect(hasAutoTranslateHook(config.collections?.find(({ slug }) => slug === 'pages'))).toBe(false)
+  })
+})
+
+describe('the host jobs config', () => {
+  it('keeps the host jobsCollectionOverrides, applied to the shown jobs collection', () => {
+    const config = build({ autoTranslate: false }, {
+      jobsCollectionOverrides: ({ defaultJobsCollection }) => ({
+        ...defaultJobsCollection,
+        access: { read: () => false },
+        admin: { ...defaultJobsCollection.admin, group: 'Ops' }
+      })
+    })
+
+    const collection = config.jobs?.jobsCollectionOverrides?.({ defaultJobsCollection: defaultJobsCollection() })
+
+    expect(collection?.admin).toEqual({ group: 'Ops', hidden: false })
+    expect(collection?.access?.read).toBeFunction()
+  })
+
+  it('keeps the jobs collection hidden when the host override hides it', () => {
+    const config = build({ autoTranslate: false }, {
+      jobsCollectionOverrides: ({ defaultJobsCollection }) => ({ ...defaultJobsCollection, admin: { ...defaultJobsCollection.admin, hidden: true } })
+    })
+
+    const collection = config.jobs?.jobsCollectionOverrides?.({ defaultJobsCollection: defaultJobsCollection() })
+
+    expect(collection?.admin?.hidden).toBe(true)
+  })
+
+  it('shows the jobs collection when the host has no override', () => {
+    const config = build({ autoTranslate: false })
+
+    expect(config.jobs?.jobsCollectionOverrides?.({ defaultJobsCollection: defaultJobsCollection() }).admin).toEqual({ group: 'System', hidden: false })
+  })
+
+  it('throws instead of flipping a host deleteJobOnComplete: true', () => {
+    expect(() => build({ autoTranslate: false }, { deleteJobOnComplete: true })).toThrow('`jobs.deleteJobOnComplete: true` conflicts with the translate jobs')
+    expect(build({ autoTranslate: true }, { deleteJobOnComplete: false }).jobs?.deleteJobOnComplete).toBe(false)
+  })
+
+  it('leaves a host deleteJobOnComplete: true alone when the translator registers no jobs', () => {
+    expect(build({ autoTranslate: false, review: false }, { deleteJobOnComplete: true }).jobs?.deleteJobOnComplete).toBe(true)
+  })
+})
+
+describe('loadJobsProgress', () => {
+  const progressRequest = (config: Config, collections: Record<string, unknown>) => ({
+    payload: { config, collections, count: async () => ({ totalDocs: 2 }) }
+  }) as never
+
+  it('counts the translate jobs when they are registered', async () => {
+    expect(await loadJobsProgress(progressRequest(build({ autoTranslate: false }), { 'payload-jobs': {} }))).toEqual({ pending: 2, running: 2, failed: 2 })
+  })
+
+  it('fails closed when the jobs are missing', async () => {
+    const run = loadJobsProgress(progressRequest(build({ autoTranslate: false }), {}))
+
+    await expect(run).rejects.toThrow('The translate workflow or the payload-jobs collection is missing from the Payload config')
   })
 })
 
