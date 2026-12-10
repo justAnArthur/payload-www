@@ -80,9 +80,8 @@ export type BuildProductLdOptions = {
 
 
 // Product.offers is intentionally omitted when product.offers is not provided:
-// Camasys pricing is per-vehicle / contact-sales (see `pricing-cards` block:
-// `minPricePerCar` / `maxPricePerCar` ranges). schema.org Offer is for fixed-price
-// SKUs; emitting one would be wrong here. Revisit if pricing changes.
+// schema.org Offer is for fixed-price SKUs, and a site with per-unit or
+// contact-sales pricing has none to state; emitting a made-up one would be wrong.
 export function buildProductLd({
                                  siteUrl,
                                  shared,

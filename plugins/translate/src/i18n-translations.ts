@@ -30,6 +30,37 @@ export const translations = {
       resolver_openai_successMessage: 'Successfully translated. Press "Save" to apply the changes.'
     }
   },
+  sk: {
+    'plugin-translator': {
+      resolver_copy_buttonLabel: 'Kopírovať z iného jazyka',
+      resolver_copy_errorMessage: 'Pri kopírovaní údajov nastala chyba',
+      resolver_copy_modalTitle: 'Vyberte jazyk, z ktorého sa má kopírovať',
+      resolver_copy_submitButtonLabelEmpty: 'Kopírovať iba prázdne polia',
+      resolver_copy_submitButtonLabelFull: 'Kopírovať všetko',
+      resolver_copy_successMessage: 'Skopírované. Zmeny použijete kliknutím na „Uložiť“.',
+
+      resolver_google_buttonLabel: 'Prekladač Google',
+      resolver_google_errorMessage: 'Pri preklade údajov nastala chyba',
+      resolver_google_modalTitle: 'Vyberte jazyk, z ktorého sa má prekladať',
+      resolver_google_submitButtonLabelEmpty: 'Preložiť iba prázdne polia',
+      resolver_google_submitButtonLabelFull: 'Preložiť všetko',
+      resolver_google_successMessage: 'Preložené. Zmeny použijete kliknutím na „Uložiť“.',
+
+      resolver_libre_buttonLabel: 'Libre Translate',
+      resolver_libre_errorMessage: 'Pri preklade údajov nastala chyba',
+      resolver_libre_modalTitle: 'Vyberte jazyk, z ktorého sa má prekladať',
+      resolver_libre_submitButtonLabelEmpty: 'Preložiť iba prázdne polia',
+      resolver_libre_submitButtonLabelFull: 'Preložiť všetko',
+      resolver_libre_successMessage: 'Preložené. Zmeny použijete kliknutím na „Uložiť“.',
+
+      resolver_openai_buttonLabel: 'Preložiť pomocou AI',
+      resolver_openai_errorMessage: 'Pri preklade údajov nastala chyba',
+      resolver_openai_modalTitle: 'Vyberte jazyk, z ktorého sa má prekladať',
+      resolver_openai_submitButtonLabelEmpty: 'Preložiť iba prázdne polia',
+      resolver_openai_submitButtonLabelFull: 'Preložiť všetko',
+      resolver_openai_successMessage: 'Preložené. Zmeny použijete kliknutím na „Uložiť“.'
+    }
+  },
   uk: {
     'plugin-translator': {
       resolver_copy_buttonLabel: 'Копіювати з іншої локалі',

@@ -87,7 +87,7 @@ export const createMetadataGlobal = (
                 type: 'text',
                 required: true,
                 admin: {
-                  description: 'Absolute URL, e.g. https://www.linkedin.com/company/camasys'
+                  description: 'Absolute URL, e.g. https://www.linkedin.com/company/your-company'
                 }
               }
             ]
@@ -107,7 +107,7 @@ export const createMetadataGlobal = (
             type: 'group',
             label: 'Product offer',
             admin: {
-              description: 'Single Offer description for Product JSON-LD. Camasys uses a "contact us" placeholder by default (price 0, InStock); operators should edit for real pricing.'
+              description: 'Single Offer for Product JSON-LD. For "contact us" pricing, use price 0 and InStock; otherwise enter the real price.'
             },
             fields: [
               {

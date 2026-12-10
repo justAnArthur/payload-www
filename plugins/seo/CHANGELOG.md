@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Slovak (`sk`) admin texts for every `plugin-seo` key. A test fails if `sk` (or `en`) lacks a
+  key, if any language has a key `en` doesn't, or if a translation drops a `{{placeholder}}`.
+
+### Changed
+
+- The site metadata global's offer description and its LinkedIn example no longer name a
+  specific client; the text is generic.
+
 ### Changed
 
 - **Breaking:** a blank (empty or whitespace-only) `openaiApiKey` passed in options now throws

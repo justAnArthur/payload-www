@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Slovak (`sk`) admin texts for every resolver button, modal and message, so a Slovak admin
+  shows "Preložiť pomocou AI", "Preložiť všetko" and "Preložiť iba prázdne polia" instead of
+  raw keys such as `plugin-translator:resolver_openai_buttonLabel`. A test fails if any
+  language lacks a key that `en` has.
+
 ### Changed
 
 - **Breaking:** `openAIResolver` and `googleResolver` throw when constructed with a blank,
