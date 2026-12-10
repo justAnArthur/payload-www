@@ -4,7 +4,8 @@ import { APIError } from 'payload'
 import { findEntityWithConfig } from '../translate/findEntityWithConfig'
 import { translateOperation } from '../translate/operation'
 import type { TranslatorConfig } from '../types'
-import { hasTranslateWorkflow, JOBS_NOT_REGISTERED_MESSAGE, queueBulkTranslation, runQueuedTranslations } from './bulk'
+import { queueBulkTranslation, runQueuedTranslations } from './bulk'
+import { assertTranslateJobs } from './jobsRegistered'
 import { parseEntityKey, readLocales } from './loadReview'
 import { recordTranslationStatus } from './recordTranslationStatus'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
@@ -82,7 +83,7 @@ const markReviewedHandler: PayloadHandler = async (req) => {
 const bulkHandler: PayloadHandler = async (req) => {
   if (!req.user) throw new APIError('Unauthorized', 401)
   if (!req.json) throw new APIError('Content-Type should be json')
-  if (!hasTranslateWorkflow(req)) throw new APIError(JOBS_NOT_REGISTERED_MESSAGE, 500, null, true)
+  assertTranslateJobs(req)
 
   const body: { tab?: string; locale?: string; mode?: string } = await req.json()
   const pluginConfig = req.payload.config.custom?.translator as TranslatorConfig | undefined
@@ -107,7 +108,7 @@ const bulkHandler: PayloadHandler = async (req) => {
 
 const runJobsHandler: PayloadHandler = async (req) => {
   if (!req.user) throw new APIError('Unauthorized', 401)
-  if (!hasTranslateWorkflow(req)) throw new APIError(JOBS_NOT_REGISTERED_MESSAGE, 500, null, true)
+  assertTranslateJobs(req)
 
   return Response.json({ success: true, progress: await runQueuedTranslations(req) })
 }

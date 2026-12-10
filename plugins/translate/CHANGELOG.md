@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     in the admin nav, as hosts with `autoTranslate` on already did.
 - The review view fails with an error naming the missing jobs when something removed the
   translate workflow or the `payload-jobs` collection from the config, instead of quietly
-  showing no job progress.
+  showing no job progress. The detail view's last-job chip does the same, and a failed jobs
+  query now surfaces as an error instead of showing no job; "no job yet" still shows nothing.
 
 ### Fixed
 

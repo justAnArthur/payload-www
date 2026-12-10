@@ -5,9 +5,8 @@ import type { TranslatorConfig } from '../types'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import type { TranslateMode } from '../utils/translateMode'
 import { entityKey } from './entityKey'
+import { assertTranslateJobs, JOBS_SLUG } from './jobsRegistered'
 import { type EntityReview, loadCollectionReview, loadGlobalsReview, readLocales } from './loadReview'
-
-const JOBS_SLUG = 'payload-jobs'
 
 type JobInput = { collection?: string; global?: string; id?: number | string; toLocales?: string[]; toLocale?: string }
 
@@ -19,20 +18,9 @@ const pendingWhere: Where = {
   ]
 }
 
-export const hasTranslateWorkflow = (req: PayloadRequest) =>
-  Boolean(req.payload.config.jobs?.workflows?.some((workflow) => workflow.slug === TRANSLATE_WORKFLOW_SLUG)) &&
-  Boolean(req.payload.collections[JOBS_SLUG as never])
-
-/**
- * the plugin registers the translate workflow whenever `review` or `autoTranslate` is on, so this only
- * fires when something later in the config removed it or the jobs collection
- */
-export const JOBS_NOT_REGISTERED_MESSAGE =
-  'The translate workflow or the payload-jobs collection is missing from the Payload config. The translator registers them when review or autoTranslate is on; check that no later plugin or config step replaces `jobs`.'
-
 /** queued, running and recently failed translate workflows */
 export const loadJobsProgress = async (req: PayloadRequest) => {
-  if (!hasTranslateWorkflow(req)) throw new APIError(JOBS_NOT_REGISTERED_MESSAGE, 500, null, true)
+  assertTranslateJobs(req)
 
   const count = (where: Where) =>
     req.payload.count({ collection: JOBS_SLUG as never, where, overrideAccess: true, req }).then(({ totalDocs }) => totalDocs)

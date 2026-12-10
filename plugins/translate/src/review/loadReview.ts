@@ -12,6 +12,7 @@ import { collectTranslatableFields } from './collectTranslatableFields'
 import { computeStatus, type FieldStatus, type LocaleSummary } from './computeStatus'
 import { TRANSLATION_STATUS_SLUG } from './constants'
 import { entityKey } from './entityKey'
+import { loadLastJob } from './lastJob'
 import { sourceHash } from './sourceHash'
 import { loadWrongLanguageCheck, type WrongLanguageCheck } from '../utils/languageDetector'
 
@@ -290,53 +291,5 @@ export const loadEntityLocaleReview = async ({ req, entity, locale }: { req: Pay
     reviewedAt: row?.reviewedAt,
     reviewedBy: row?.reviewedBy,
     lastJob: await loadLastJob(req, { collectionSlug, globalSlug, id }, locale)
-  }
-}
-
-type JobRow = {
-  id: number | string
-  input?: { collection?: string; global?: string; id?: number | string; toLocales?: string[] }
-  completedAt?: string
-  hasError?: boolean
-  error?: unknown
-  processing?: boolean
-  createdAt?: string
-}
-
-/** the latest auto-translate workflow that covered this entity and locale, if jobs are kept */
-const loadLastJob = async (
-  req: PayloadRequest,
-  { collectionSlug, globalSlug, id }: { collectionSlug?: string; globalSlug?: string; id?: number | string },
-  locale: string
-) => {
-  if (!req.payload.collections['payload-jobs' as never]) return null
-
-  try {
-    const { docs } = await req.payload.find({
-      collection: 'payload-jobs' as never,
-      sort: '-createdAt',
-      limit: 100,
-      depth: 0,
-      overrideAccess: true,
-      req
-    })
-
-    const job = (docs as unknown as JobRow[]).find(({ input }) =>
-      input &&
-      (globalSlug ? input.global === globalSlug : input.collection === collectionSlug && String(input.id) === String(id)) &&
-      (!Array.isArray(input.toLocales) || input.toLocales.includes(locale))
-    )
-
-    if (!job) return null
-
-    return {
-      id: job.id,
-      createdAt: job.createdAt,
-      completedAt: job.completedAt,
-      processing: Boolean(job.processing),
-      error: job.hasError ? (typeof job.error === 'string' ? job.error : JSON.stringify(job.error)) : undefined
-    }
-  } catch {
-    return null
   }
 }
