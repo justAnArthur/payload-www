@@ -15,7 +15,8 @@ vi.mock('@justanarthur/payload-plugin-seo/next-metadata', () => ({
   generateMeta: async () => ({})
 }))
 vi.mock('@justanarthur/payload-plugin-seo/root-jsonld', () => ({ RootJsonLd: () => null }))
-vi.mock('../src/render/renderWWWModule', () => ({ renderWWWDataModule: () => null }))
+// renders the document it was handed, so a page test can tell which document was found
+vi.mock('../src/render/renderWWWModule', () => ({ renderWWWDataModule: (doc: unknown) => doc }))
 
 type Doc = { id: number; slugs: Record<string, string | null> }
 

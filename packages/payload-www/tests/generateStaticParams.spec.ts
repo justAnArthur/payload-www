@@ -1,4 +1,7 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { createElement, type ReactNode, Suspense } from 'react'
+import { renderToReadableStream } from 'react-dom/server.edge'
+import { afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import type { CreateCollectionPageExportsDeps } from '../src/render/pages/createCollectionPageExports'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next/cache', () => ({ cacheLife: () => {}, cacheTag: () => {} }))
@@ -7,7 +10,9 @@ vi.mock('@justanarthur/payload-plugin-seo/next-metadata', () => ({
   createSiteDefaults: async () => ({}),
   generateMeta: async () => ({})
 }))
-vi.mock('../src/render/renderWWWModule', () => ({ renderWWWDataModule: () => null }))
+// what the mocked renderWWWDataModule returns for the page's document; null unless a test sets it
+const rendered = vi.hoisted(() => ({ current: null as unknown }))
+vi.mock('../src/render/renderWWWModule', () => ({ renderWWWDataModule: () => rendered.current }))
 
 type Doc = { id: number; slugs: Record<string, string | null> }
 
@@ -177,13 +182,74 @@ describe('suspense', () => {
   const render = (deps: Record<string, unknown>) =>
     exportsFor('catch-all', undefined, deps).default({ params: Promise.resolve({ locale: 'en', slug: ['about'] }) } as never)
 
-  it('wraps the document in a Suspense boundary by default', async () => {
-    const element = await render({}) as { type: unknown }
-    expect(String(element.type)).toContain('suspense')
+  afterEach(() => {
+    rendered.current = null
   })
 
-  it('renders the document itself with suspense: false', async () => {
-    // renderWWWDataModule is mocked to return null
-    expect(await render({ suspense: false })).toBeNull()
+  it('renders the document itself by default', async () => {
+    rendered.current = 'document'
+    expect(await render({})).toBe('document')
+  })
+
+  it('wraps the document in a Suspense boundary with suspense: true', async () => {
+    const element = await render({ suspense: true }) as { type: unknown }
+    expect(element.type).toBe(Suspense)
+  })
+
+  it('accepts fallback only with suspense: true', () => {
+    type Deps = CreateCollectionPageExportsDeps<'pages'>
+    const base = { getServerSideURL: () => '' }
+    expectTypeOf({ ...base, suspense: true as const, fallback: 'loading' }).toExtend<Deps>()
+    expectTypeOf(base).toExtend<Deps>()
+    expectTypeOf({ ...base, fallback: 'loading' }).not.toExtend<Deps>()
+    expectTypeOf({ ...base, suspense: false as const, fallback: 'loading' }).not.toExtend<Deps>()
+  })
+
+  // These document React's current outlining, not this library's logic: the server renderer
+  // moves a finished boundary over 500 bytes out of place once the HTML already flushed (the
+  // shell) plus the boundary passes progressiveChunkSize (12800 bytes), as a <template id="B:0">
+  // placeholder plus a hidden <div id="S:0"> after the rest of the page. If a React upgrade
+  // changes that, the suspense: true expectations may need updating; the defaults must not.
+  describe('server HTML', () => {
+    const html = async (deps: Record<string, unknown>, { documentBytes, layoutBytes }: { documentBytes: number, layoutBytes: number }) => {
+      rendered.current = createElement('main', null,
+        createElement('h1', null, 'About us'),
+        createElement('p', null, 'x'.repeat(documentBytes))
+      )
+      const page = await render(deps) as ReactNode
+      const stream = await renderToReadableStream(
+        createElement('body', null,
+          createElement('header', null, 'h'.repeat(layoutBytes)),
+          page,
+          createElement('footer', null, 'Footer')
+        )
+      )
+      await stream.allReady
+      return new Response(stream).text()
+    }
+
+    const cases = {
+      'a document over 12.8 KB': { documentBytes: 20_000, layoutBytes: 0 },
+      'a small document in a layout over 12.8 KB': { documentBytes: 1_000, layoutBytes: 13_000 }
+    }
+
+    for (const [name, sizes] of Object.entries(cases)) {
+      describe(name, () => {
+        it('keeps the document inline, before the footer, by default', async () => {
+          const out = await html({}, sizes)
+          expect(out).not.toContain('<template id="B:')
+          expect(out).not.toContain('id="S:')
+          expect(out.indexOf('<h1>About us</h1>')).toBeLessThan(out.indexOf('<footer>'))
+        })
+
+        it('outlines the document behind a boundary with suspense: true', async () => {
+          const out = await html({ suspense: true }, sizes)
+          expect(out).toContain('<template id="B:0">')
+          expect(out).toContain('<div hidden id="S:0">')
+          expect(out.indexOf('<template id="B:0">')).toBeLessThan(out.indexOf('<footer>'))
+          expect(out.indexOf('<h1>About us</h1>')).toBeGreaterThan(out.indexOf('<footer>'))
+        })
+      })
+    }
   })
 })

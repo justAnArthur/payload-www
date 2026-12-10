@@ -39,19 +39,36 @@ export type CreateCollectionPageExportsArgs<S extends string = 'pages'> = {
 export type CreateCollectionPageExportsDeps<S extends string> = {
   getServerSideURL: () => string
   pagePathPrefix?: PagePathPrefix
-
-  /** Rendered while the document streams. Defaults to nothing. Ignored with `suspense: false`. */
-  fallback?: ReactNode
-
-  /**
-   * Wraps the document in a `<Suspense>` boundary so the layout streams first. Default `true`.
-   * A boundary that resolves after the shell is flushed lands at the end of the HTML, after the
-   * layout's footer, so crawlers and assistants reading the raw HTML see the footer's headings
-   * before the page's `<h1>`. Turn it off when the documents prerender (nothing in them reads
-   * request data outside a boundary of its own): the page then renders in document order.
-   */
-  suspense?: boolean
-}
+} & (
+  | {
+    /**
+     * Wraps the document in a `<Suspense>` boundary so the layout streams ahead of it, behind
+     * `fallback`. Use it when the documents read request-time data (cookies, headers, uncached
+     * fetches); without a boundary, that data blocks the whole route until it resolves (and,
+     * under `cacheComponents`, needs a `<Suspense>` of its own inside the block that reads it).
+     *
+     * A boundary moves the document even when it has already finished. React's server renderer
+     * counts the HTML it has flushed, starting with the shell (the layout around the page), and
+     * outlines a completed boundary over 500 bytes once that count plus the boundary passes
+     * `progressiveChunkSize` (12800 bytes, which Next does not change). A large document, or a
+     * heavy layout with a small one, is then written as an empty `<template id="B:0">` in the
+     * shell, with its content after the layout's footer in `<div hidden id="S:0">`, swapped in by
+     * an inline script. This happens to prerendered and cached pages too, so clients that don't
+     * run JS (crawlers, AI agents, validators) see an empty `<main>` and the `<h1>` after the
+     * footer. A boundary that resolves after the shell has flushed lands at the end for the same
+     * reason.
+     */
+    suspense: true
+    /** Rendered while the document streams. Defaults to nothing. */
+    fallback?: ReactNode
+  }
+  | {
+    /** Default: the document renders inline, in document order, with no `<Suspense>` boundary. */
+    suspense?: false
+    /** Only with `suspense: true`: without a boundary nothing would show it. */
+    fallback?: never
+  }
+)
 
 export type CollectionDocEntry = {
   doc: Record<string, any>
@@ -78,7 +95,7 @@ export function createCollectionPageExports<S extends string = 'pages'>(
     getServerSideURL,
     pagePathPrefix,
     fallback,
-    suspense = true
+    suspense = false
   }: CreateCollectionPageExportsDeps<S>
 ) {
   seedPayloadCache({ config: _payloadConfig })
