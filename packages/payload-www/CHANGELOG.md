@@ -8,14 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Migration needed** after upgrading `@justanarthur/payload-plugin-translator` to the release
-  with "Bulk translation works with `autoTranslate: false`", for hosts that pass
+- **Migration needed** after upgrading `@justanarthur/payload-plugin-translator` to 5.0.0, for
+  hosts that pass
   `defaultPluginsConfigs.translator` with `autoTranslate: false` to `createWWWConfig` and keep
   `review` on (its default). The translator now registers its jobs for the review view, which
   adds Payload's `payload-jobs` collection: on postgres and sqlite run `payload migrate:create`
   and apply the migration (new `payload_jobs` and `payload_jobs_log` tables and their enums).
   MongoDB needs none. Such a host also needs a job runner (a cron on `/api/payload-jobs/run` or
   `jobs.autoRun`) and must not set `jobs.deleteJobOnComplete: true`; see the translator README.
+- The `@justanarthur/payload-plugin-translator` peer accepts `^3.3.1 || ^4.0.0 || ^5.0.0`.
+  Translator 5 throws at startup when the host sets `jobs.deleteJobOnComplete: true` while its
+  review view or auto-translate is on; nothing else in it needs a host change beyond the
+  migration above.
 
 - `createWWWConfig` no longer passes `OPENAI_API_KEY` to the SEO plugin as `openaiApiKey`; the
   plugin reads the variable itself. With `@justanarthur/payload-plugin-seo` 5, a blank
