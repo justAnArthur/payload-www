@@ -1,10 +1,21 @@
 import type { BUILT_IN_CHAPTER_IDS } from './constants'
 import type { ComponentType, ReactNode } from 'react'
 
-/** Languages the built-in chapters are written in. Any other admin language falls back to English. */
+/** Languages the built-in chapters are written in. */
 export type GuideLanguage = 'en' | 'sk'
 
-/** A text in several admin languages, or one text for all. Keys are admin language codes (`en`, `sk`, …). */
+/**
+ * What the guide's language follows (`options.language`):
+ * - `'contentLocale'`: the content locale selected in the admin, then the default content locale,
+ *   then the admin UI language, then English;
+ * - `'adminLanguage'`: the admin UI language, then English.
+ */
+export type GuideLanguageSource = 'contentLocale' | 'adminLanguage'
+
+/**
+ * A text in several languages, or one text for all. Keys are language codes (`en`, `sk`, `cs`, …),
+ * matched against the guide's language preference (see `GuideLanguageSource`); `en` is the last resort.
+ */
 export type Localized<T> = T | ({ en: T } & Partial<Record<string, T>>)
 
 export type BuiltInChapterId = (typeof BUILT_IN_CHAPTER_IDS)[number]
@@ -41,7 +52,7 @@ export type GuideLayoutProps = {
   toc: ReactNode
   /** The chapters. */
   children: ReactNode
-  /** The admin language the page is rendered in. */
+  /** The language the built-in chapters are rendered in (`guideLanguage`). */
   language: string
 }
 
@@ -148,9 +159,20 @@ export type SiteInfo = {
 
 export type GuideRenderContext = {
   ui: GuideUI
-  /** The admin language (`sk`, `en`, …). */
+  /** The admin UI language (`sk`, `en`, …), which Payload's own labels and `t` use. */
   language: string
-  /** `language` when the built-in chapters are written in it, else `en`. */
+  /**
+   * The language the reader asked for, before any fallback: the selected content locale with
+   * `language: 'contentLocale'`, the admin UI language with `'adminLanguage'`. The admin UI language
+   * when the config is not localized.
+   */
+  requestedLanguage: string
+  /**
+   * Every language to try, best first (see `GuideLanguageSource`): `requestedLanguage` first, `'en'`
+   * last, and a code with a region (`sk-SK`) followed by its base language (`sk`).
+   */
+  languages: string[]
+  /** The first of `languages` the built-in chapters are written in. The page and its built-in chapters use it. */
   guideLanguage: GuideLanguage
   site: SiteInfo
   /** A screenshot by id: the host's from `options.figures`, else the bundled one. Undefined when neither exists. */
@@ -229,6 +251,12 @@ export type GuideStylesheet = 'all' | 'base' | 'none'
 
 export type GuideOptions = {
   disabled?: boolean
+  /**
+   * What the guide's language follows. Default `'contentLocale'`: the locale selected in the
+   * admin's locale switcher, then the default content locale, then the admin UI language, then
+   * English. `'adminLanguage'`: the admin UI language, then English.
+   */
+  language?: GuideLanguageSource
   /** Admin view path. Default `/guide` (served at `/admin/guide`). */
   path?: `/${string}`
   /** Page title and nav link label. Default `{ en: 'Guide', sk: 'Návod' }`. */

@@ -28,13 +28,14 @@ const { resolveOptions } = await import('../src/options')
 
 type User = { id: number; collection: string } | null
 
-const makePayload = (adminAccess?: () => boolean) => ({
+const makePayload = (adminAccess?: () => boolean, extra: Record<string, unknown> = {}) => ({
   config: {
     admin: { user: 'users', routes: { login: '/login', unauthorized: '/unauthorized' } },
     routes: { admin: '/admin', api: '/api' },
     collections: [{ slug: 'users', labels: { plural: 'Users' }, fields: [] }, { slug: 'secrets', labels: { plural: 'Secrets' }, fields: [] }],
     globals: [],
-    custom: { guide: resolveOptions() }
+    custom: { guide: resolveOptions() },
+    ...extra
   },
   collections: {
     users: { config: { access: adminAccess ? { admin: adminAccess } : {} } },
@@ -129,5 +130,93 @@ describe('GuideView access', () => {
     expect(await pageText(['users'])).toContain('Users')
     expect(await pageText(['users'])).not.toContain('Secrets')
     expect(await pageText(['users', 'secrets'])).toContain('Secrets')
+  })
+})
+
+describe('GuideView language', () => {
+  // Infinity Forwarding's setup: content locales sk (default), cs, de, en
+  const infinity = {
+    defaultLocale: 'sk',
+    locales: ['sk', 'cs', 'de', 'en'].map((code) => ({ code, label: code.toUpperCase() }))
+  }
+
+  type Setup = { localization?: typeof infinity | null; options?: Parameters<typeof resolveOptions>[0] }
+
+  const renderPage = async (locale: string | undefined, adminLanguage: string, { localization = infinity, options = {} }: Setup = {}) => {
+    const extra = { custom: { guide: resolveOptions(options) }, ...(localization ? { localization } : {}) }
+    const payload = makePayload(undefined, extra)
+    const page = (await GuideView({
+      initPageResult: {
+        req: { user: { id: 1, collection: 'users' }, payload, locale, i18n: { language: adminLanguage, fallbackLanguage: 'en' }, t: (key: string) => key },
+        permissions: { canAccessAdmin: true, collections: { users: { read: true } }, globals: {} },
+        visibleEntities: { collections: ['users'], globals: [] },
+        locale: undefined
+      },
+      params: {},
+      searchParams: {}
+    } as never)) as { props: { children: unknown } }
+    return JSON.stringify(page.props.children, (_key, value) => (typeof value === 'function' ? undefined : value))
+  }
+
+  const pageLanguage = async (...args: Parameters<typeof renderPage>) => {
+    const tree = await renderPage(...args)
+    const lang = /"lang":"([\w-]+)"/.exec(tree)?.[1]
+    // the page title follows the same language as the built-in chapters
+    expect(tree).toContain(lang === 'sk' ? '"title":"Návod"' : '"title":"Guide"')
+    return lang
+  }
+
+  it('1. follows the selected content locale, not the admin language', async () => {
+    expect(await pageLanguage('sk', 'en')).toBe('sk')
+    expect(await pageLanguage('en', 'sk')).toBe('en')
+  })
+
+  it('2. falls back to the default content locale for a locale without built-in texts', async () => {
+    expect(await pageLanguage('cs', 'en')).toBe('sk')
+    expect(await pageLanguage('de', 'en')).toBe('sk')
+  })
+
+  it('3. falls back to the admin language when neither locale has built-in texts', async () => {
+    const localization = { defaultLocale: 'cs', locales: [{ code: 'cs', label: 'CS' }, { code: 'de', label: 'DE' }] }
+    expect(await pageLanguage('de', 'sk', { localization })).toBe('sk')
+  })
+
+  it('4. falls back to English', async () => {
+    const localization = { defaultLocale: 'cs', locales: [{ code: 'cs', label: 'CS' }, { code: 'de', label: 'DE' }] }
+    expect(await pageLanguage('de', 'uk', { localization })).toBe('en')
+  })
+
+  it('follows the admin language when the config is not localized', async () => {
+    expect(await pageLanguage(undefined, 'sk', { localization: null })).toBe('sk')
+    expect(await pageLanguage(undefined, 'en', { localization: null })).toBe('en')
+  })
+
+  it('matches region-tagged locales by their base language', async () => {
+    const localization = { defaultLocale: 'sk-SK', locales: [{ code: 'sk-SK', label: 'SK' }, { code: 'de-AT', label: 'DE' }, { code: 'en-US', label: 'EN' }] }
+    expect(await pageLanguage('en-US', 'sk', { localization })).toBe('en')
+    expect(await pageLanguage('de-AT', 'en', { localization })).toBe('sk')
+  })
+
+  it('follows the admin language with `language: adminLanguage`', async () => {
+    expect(await pageLanguage('sk', 'en', { options: { language: 'adminLanguage' } })).toBe('en')
+    expect(await pageLanguage('en', 'sk', { options: { language: 'adminLanguage' } })).toBe('sk')
+  })
+
+  it('gives a host text its own language, and host chapters the admin and requested languages', async () => {
+    const options = {
+      chapters: [{
+        id: 'ours',
+        title: { en: 'Our chapter', cs: 'Naše kapitola' },
+        content: (ctx: { language: string; requestedLanguage: string; guideLanguage: string }) =>
+          `admin=${ctx.language} requested=${ctx.requestedLanguage} guide=${ctx.guideLanguage}`
+      }]
+    }
+    const cs = await renderPage('cs', 'en', { options })
+    expect(cs).toContain('"title":"Naše kapitola"')
+    expect(cs).toContain('admin=en requested=cs guide=sk')
+    // no `sk` text, so a Slovak page still shows the chapter's English title
+    const sk = await renderPage('sk', 'en', { options })
+    expect(sk).toContain('"title":"Our chapter"')
+    expect(sk).toContain('admin=en requested=sk guide=sk')
   })
 })

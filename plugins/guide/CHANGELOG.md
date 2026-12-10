@@ -6,7 +6,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the guide's language now follows the content locale selected in the admin instead of the
+  admin UI language. It takes the first language it has texts for, in this order: the selected
+  content locale (`req.locale`), the config's default content locale, the admin UI language,
+  English. On a site with the content locales `sk` (default), `cs`, `de` and `en`, an editor
+  with an English admin now gets the guide in Slovak for SK, CS and DE, and in English for EN.
+  Switching the locale on the guide page renders it again in the new language. Sites without
+  `localization` still follow the admin UI language. To keep the previous behaviour (the admin
+  UI language, then English), set `language: 'adminLanguage'`.
+- Host texts (`label`, `intro`, chapter titles and contents, figure `alt`s) follow the same
+  order: each uses the first language in it that it has, else `en`. A region-tagged code
+  (`sk-SK`, `en-US`) is tried as it is, then by its base language (`sk`, `en`).
+- The host-chapter props keep their meaning: `ctx.language` is still the admin UI language and
+  `ctx.guideLanguage` the language the page and the built-in chapters are in, which now follows
+  the order above.
+- The page's `lang` attribute and the `Layout` primitive's `language` prop are the guide's
+  language (`guideLanguage`), not the admin UI language.
+
 ### Added
+
+- `language` option: `'contentLocale'` (default) or `'adminLanguage'`, checked when the config
+  builds.
+- `ctx.requestedLanguage`, the language the reader asked for before any fallback (the selected
+  content locale, or the admin UI language with `language: 'adminLanguage'`), and
+  `ctx.languages`, the whole language order, best first, in the render context host chapters get.
 
 - `useActiveId(ids)`, the table of contents' scroll-spy hook, is exported from
   `@justanarthur/payload-plugin-guide/client`, so a preset `Toc` can reuse it. The default `Toc`

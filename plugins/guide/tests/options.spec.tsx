@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { builtInChapters } from '../src/chapters'
 import { BUILT_IN_CHAPTER_IDS } from '../src/constants'
 import { resolveChapters } from '../src/chapters/resolve'
-import { localize, toGuideLanguage } from '../src/i18n'
 import { guidePlugin } from '../src/index'
 import { contentPaths, resolveOptions, themeStyle } from '../src/options'
 import type { SiteInfo } from '../src/types'
@@ -111,6 +110,12 @@ describe('resolveOptions', () => {
     expect(() => resolveOptions({ theme: { surfaceMuted: 'red;' } })).toThrow(/theme.surfaceMuted/)
   })
 
+  it('checks the language option', () => {
+    expect(resolveOptions().language).toBe('contentLocale')
+    expect(resolveOptions({ language: 'adminLanguage' }).language).toBe('adminLanguage')
+    expect(() => resolveOptions({ language: 'contentLanguage' as never })).toThrow(/language/)
+  })
+
   it('checks the stylesheet option', () => {
     expect(resolveOptions().stylesheet).toBe('all')
     expect(resolveOptions({ stylesheet: 'base' }).stylesheet).toBe('base')
@@ -147,14 +152,5 @@ describe('guidePlugin', () => {
     const input = { admin: {} }
     expect(guidePlugin({ disabled: true })(input as never)).toBe(input)
     expect(guidePlugin({ navLink: false })(input as never).admin?.components?.afterNavLinks).toEqual([])
-  })
-})
-
-describe('i18n', () => {
-  it('falls back to English', () => {
-    expect(toGuideLanguage('sk')).toBe('sk')
-    expect(toGuideLanguage('de')).toBe('en')
-    expect(localize({ en: 'Guide', sk: 'Návod' }, 'de')).toBe('Guide')
-    expect(localize('Same', 'sk')).toBe('Same')
   })
 })
