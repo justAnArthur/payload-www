@@ -75,7 +75,32 @@ const toScope = (css: string) =>
     .replace(/:root,\s*:host/g, scope)
     .replace(/:root/g, scope)
 
-const tokens = toScope(readFileSync(join(modoDist, 'tokens.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+/**
+ * modo-ui 4 wraps its tokens in a global `@layer theme`. The guide renames every token to `--pg-*` scoped to
+ * `.pg-guide`, so that layer guards nothing here; it would only add a cascade layer named `theme` that merges
+ * with the host's own layers, and nothing of the guide's may reach the admin. So the tokens stay unlayered.
+ */
+const unlayer = (css: string) => {
+  let out = ''
+  let from = 0
+  for (const { index } of css.matchAll(/@layer\s+theme\s*\{/g)) {
+    if (index < from) throw new Error('build-css: nested @layer theme in modo-ui tokens.css')
+    const open = css.indexOf('{', index)
+    let depth = 0
+    let end = open
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++
+      else if (css[end] === '}' && --depth === 0) break
+    }
+    if (end === css.length) throw new Error('build-css: unclosed @layer theme in modo-ui tokens.css')
+    out += css.slice(from, index) + css.slice(open + 1, end)
+    from = end + 1
+  }
+  return out + css.slice(from)
+}
+
+const tokens = unlayer(toScope(readFileSync(join(modoDist, 'tokens.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, ''))
+if (tokens.includes('@layer')) throw new Error('build-css: modo-ui tokens.css has a cascade layer the guide does not unwrap')
 
 const primitives = toScope(utilities)
   // wind4 initialises its variables on every element; only the guide's need them
@@ -83,7 +108,7 @@ const primitives = toScope(utilities)
 
 /* ── `--pg-` prefix ── */
 
-// modo-ui names → the public names `options.theme` documents
+// modo-ui names (without `modo-ui-`) → the public names `options.theme` documents
 const PUBLIC: Record<string, string> = {
   brand: 'accent',
   background: 'background',
@@ -107,8 +132,11 @@ const names = new Set(
     .filter((name) => !EXTERNAL.has(name) && !name.startsWith('pg-'))
 )
 
-// a modo-ui token whose name a public token takes (modo's own `--accent`, `--radius`) moves aside
-const renamed = new Map([...names].map((name) => [name, `pg-${PUBLIC[name] ?? (PUBLIC_ONLY.has(name) ? `modo-${name}` : name)}`]))
+// modo-ui's tokens drop their `modo-ui-` prefix under `--pg-`; one whose name a public token takes
+// (modo's own `--modo-ui-accent`, `--modo-ui-radius`) moves aside
+const unprefixed = (name: string) => name.replace(/^modo-ui-/, '')
+const pgName = (name: string) => PUBLIC[name] ?? (PUBLIC_ONLY.has(name) ? `modo-${name}` : name)
+const renamed = new Map([...names].map((name) => [name, `pg-${pgName(unprefixed(name))}`]))
 const targets = [...renamed.values()]
 if (new Set(targets).size !== targets.length) throw new Error('build-css: two custom properties get the same --pg- name')
 
@@ -123,6 +151,8 @@ const prefix = (css: string) =>
 const base = `
 ${scope} {
   --pg-radius: 10px;
+  /* modo-ui 3 declared Kbd's corner as 5px; modo-ui 4 derives it from a rem knob (4.06px on the admin's 13px root) */
+  --pg-radius-box: 5px;
   --pg-overlay: 0 0 0;
   color-scheme: light;
   color: var(--pg-text);

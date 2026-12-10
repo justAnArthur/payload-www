@@ -59,7 +59,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@justanarthur/modo-ui": "^3.1.0"
+    "@justanarthur/modo-ui": "^4.0.0"
   },
   "devDependencies": {
     "@payloadcms/next": "3.88.0",

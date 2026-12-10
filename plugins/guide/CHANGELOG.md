@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `theme.surfaceMuted` sets `--pg-surface-muted` (table heads, code chips) on its own. Without
   it, `surface` still sets both tokens, as before.
 
+### Fixed
+
+- Built on `@justanarthur/modo-ui` 4. The public `--pg-*` tokens, `theme`, the primitives and
+  the look are unchanged (before/after screenshots of the demo guide are pixel-identical with
+  the default theme, light and dark, and with a theme that sets every token). The stylesheet
+  drops modo-ui's global `@layer theme`: every token is already a `--pg-*` scoped to `.pg-guide`,
+  and the layer would only merge a `theme` cascade layer into the host's layers. It declares
+  `--pg-radius-box: 5px` as 3.x did, so a `Kbd` keeps its 5px corner on the admin's 13px root.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
