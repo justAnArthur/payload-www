@@ -86,7 +86,7 @@
       "peerDependencies": {
         "@justanarthur/payload-imagehash-plugin": "^3.3.0 || ^4.0.0",
         "@justanarthur/payload-plugin-seo": "^4.1.1 || ^5.0.0",
-        "@justanarthur/payload-plugin-translator": "^3.3.1 || ^4.0.0",
+        "@justanarthur/payload-plugin-translator": "^3.3.1 || ^4.0.0 || ^5.0.0",
         "@payloadcms/live-preview-react": "^3.85.0",
         "@payloadcms/next": "^3.85.0",
         "@payloadcms/plugin-mcp": "^3.85.0",
@@ -104,7 +104,7 @@
     },
     "plugins/guide": {
       "name": "@justanarthur/payload-plugin-guide",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@justanarthur/modo-ui": "^3.1.0",
       },
@@ -161,7 +161,7 @@
     },
     "plugins/seo": {
       "name": "@justanarthur/payload-plugin-seo",
-      "version": "5.0.0",
+      "version": "5.2.0",
       "dependencies": {
         "bson-objectid": "^2.0.4",
         "server-only": "0.0.1",
@@ -209,13 +209,14 @@
     },
     "plugins/translate": {
       "name": "@justanarthur/payload-plugin-translator",
-      "version": "4.0.0",
+      "version": "4.1.0",
       "dependencies": {
         "bson-objectid": "^2.0.4",
         "eld": "^2.1.0",
         "he": "^1.2.0",
       },
       "devDependencies": {
+        "@payloadcms/db-sqlite": "3.88.0",
         "@payloadcms/next": "3.88.0",
         "@payloadcms/translations": "3.88.0",
         "@payloadcms/ui": "3.88.0",

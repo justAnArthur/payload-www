@@ -3,12 +3,12 @@ import { editHref, reviewHref } from './href'
 
 type Tone = 'bad' | 'ok' | 'warn'
 
-const toneOf = ({ summary }: LocaleReview): Tone =>
-  summary.slugMissing || summary.coverage < 50 ? 'bad' : summary.coverage < 100 ? 'warn' : 'ok'
+const toneOf = ({ summary, failure }: LocaleReview): Tone =>
+  failure || summary.slugMissing || summary.coverage < 50 ? 'bad' : summary.coverage < 100 ? 'warn' : 'ok'
 
 const coverageTone = (coverage: number): Tone => coverage < 50 ? 'bad' : coverage < 100 ? 'warn' : 'ok'
 
-const isIncomplete = ({ summary, stale }: LocaleReview) => summary.coverage < 100 || summary.slugMissing || stale
+const isIncomplete = ({ summary, stale, failure }: LocaleReview) => summary.coverage < 100 || summary.slugMissing || stale || Boolean(failure)
 
 export const Overview = ({ adminRoute, defaultLocale, entities, locales, onlyIssues, tab, page }: {
   adminRoute: string
@@ -72,6 +72,7 @@ export const Overview = ({ adminRoute, defaultLocale, entities, locales, onlyIss
                   const review = entity.locales[locale]
                   const { summary } = review
                   const title = [
+                    review.failure && `not saved: ${review.failure}`,
                     `${summary.ok}/${summary.total} fields translated`,
                     summary.missing && `${summary.missing} missing`,
                     summary.identical && `${summary.identical} same as ${defaultLocale}`,
@@ -92,6 +93,7 @@ export const Overview = ({ adminRoute, defaultLocale, entities, locales, onlyIss
                       >
                         <span>
                           {summary.slugMissing ? '404' : `${summary.coverage}%`}
+                          {review.failure && <span className="tr__marks"> !</span>}
                           {(review.stale || review.reviewed) && (
                             <span className="tr__marks"> {[review.stale && '↻', review.reviewed && '✓'].filter(Boolean).join(' ')}</span>
                           )}
@@ -116,6 +118,7 @@ export const Overview = ({ adminRoute, defaultLocale, entities, locales, onlyIss
         <span><i className="tr__dot" style={{ ['--tr-tone' as string]: 'var(--tr-warn)' }}/>partly translated</span>
         <span><i className="tr__dot" style={{ ['--tr-tone' as string]: 'var(--tr-bad)' }}/>under half, or 404 without a slug</span>
         <span className="tr__lang">⚑ fields written in another language</span>
+        <span>! the last job could not save this locale (hover for why)</span>
         <span>↻ source changed since the last translation</span>
         <span>✓ reviewed</span>
       </div>

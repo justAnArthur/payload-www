@@ -57,8 +57,19 @@ export const recordTranslationStatus = async ({ req, collectionSlug, globalSlug,
     req,
     entityKey({ collectionSlug, globalSlug, id }),
     locale,
+    // a translated or reviewed locale has no open failure any more
     reviewedBy
-      ? { reviewedHash: hash, reviewedAt: now, reviewedBy }
-      : { sourceHash: hash, translatedAt: now }
+      ? { reviewedHash: hash, reviewedAt: now, reviewedBy, failure: null }
+      : { sourceHash: hash, translatedAt: now, failure: null }
   )
 }
+
+/** why a job could not save this locale; the review view shows it until a translation or review succeeds */
+export const recordTranslationFailure = ({ req, collectionSlug, globalSlug, id, locale, failure }: {
+  req: PayloadRequest
+  collectionSlug?: string
+  globalSlug?: string
+  id?: number | string
+  locale: string
+  failure: string
+}) => upsertTranslationStatus(req, entityKey({ collectionSlug, globalSlug, id }), locale, { failure })

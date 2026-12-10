@@ -3,6 +3,7 @@ import { APIError } from 'payload'
 
 import { findEntityWithConfig } from '../translate/findEntityWithConfig'
 import { translateOperation } from '../translate/operation'
+import { persistTranslation } from '../translate/persistTranslation'
 import type { TranslatorConfig } from '../types'
 import { queueBulkTranslation, runQueuedTranslations } from './bulk'
 import { assertTranslateJobs } from './jobsRegistered'
@@ -51,15 +52,25 @@ const translateHandler: PayloadHandler = async (req) => {
     localeFrom: defaultLocale,
     overrideAccess: false,
     resolver,
-    update: true
+    update: false
   })
 
-  if (result.success) {
-    const { config } = await findEntityWithConfig({ collectionSlug, globalSlug, id, locale: defaultLocale, req })
+  if (!result.success) return Response.json({ success: false })
+
+  const { config } = await findEntityWithConfig({ collectionSlug, globalSlug, id, locale: defaultLocale, req })
+
+  // nothing to write still confirms the locale matches the current source
+  if (result.translatedCount === 0 && result.syncedCount === 0) {
     await recordTranslationStatus({ req, collectionSlug, globalSlug, id, locale, config, dataFrom: result.dataFrom })
+    return Response.json({ success: true })
   }
 
-  return Response.json({ success: result.success })
+  const { _locale, _parent_id, createdAt, updatedAt, ...data } = result.translatedData
+  const { failure } = await persistTranslation({
+    req, collectionSlug, globalSlug, id, locale, data, config, dataFrom: result.dataFrom, overrideAccess: false
+  })
+
+  return Response.json({ success: !failure, failure })
 }
 
 const markReviewedHandler: PayloadHandler = async (req) => {

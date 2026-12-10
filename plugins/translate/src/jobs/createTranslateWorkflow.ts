@@ -1,4 +1,7 @@
 import type { WorkflowConfig, WorkflowHandler } from 'payload'
+import { JobCancelledError } from 'payload'
+
+import { recordTranslationFailure } from '../review/recordTranslationStatus'
 
 
 
@@ -94,18 +97,49 @@ export function createTranslateWorkflow(
       // on the SAME document; running them concurrently races on the shared
       // (non-localized) block rows and on the versioned "latest" snapshot, which
       // silently drops whole locales. Awaiting sequentially serializes the writes.
+      // A locale that fails doesn't stop the ones after it.
+      const retryable: unknown[] = []
+      const failures: string[] = []
+
       for (const target of targets) {
-        await tasks[taskSlug](`${entityKey}-${fromLocale}-${target}-${updatedAtIso}`, {
-          input: {
-            id,
-            collection,
-            global,
-            fromLocale,
-            toLocale: target,
-            resolver,
-            mode
+        try {
+          const output = await tasks[taskSlug](`${entityKey}-${fromLocale}-${target}-${updatedAtIso}`, {
+            input: {
+              id,
+              collection,
+              global,
+              fromLocale,
+              toLocale: target,
+              resolver,
+              mode
+            }
+          }) as { failure?: unknown } | undefined
+
+          if (typeof output?.failure === 'string') failures.push(`${target}: ${output.failure}`)
+        } catch (error) {
+          if (error instanceof JobCancelledError) throw error
+          retryable.push(error)
+
+          // only the first error reaches Payload's job log, so every locale's error is logged
+          // here and kept on its translation status, where the review view shows it
+          const message = error instanceof Error ? error.message : String(error)
+          req.payload.logger.error({ jobId: job.id, msg: `[translate] ${entityKey} → ${target} failed, the job retries it: ${message}` })
+          try {
+            await recordTranslationFailure({ req, collectionSlug: collection, globalSlug: global, id, locale: target, failure: `error: ${message}` })
+          } catch (recordError) {
+            req.payload.logger.error({ jobId: job.id, msg: `[translate] could not record the failure of ${entityKey} → ${target}: ${String(recordError)}` })
           }
-        })
+        }
+      }
+
+      // the failed task's error drives Payload's task retries; on a retry the finished
+      // locales are restored from the job log, so only the failed ones run again
+      if (retryable.length) throw retryable[0]
+
+      // a slug clash or invalid data won't fix itself: the workflow has no retries, so this
+      // fails the job once. each locale's failure is also on its translation status
+      if (failures.length) {
+        throw new Error(`translateWorkflow: ${entityKey} not saved in ${failures.length} locale(s) — ${failures.join('; ')}`)
       }
     }
   }

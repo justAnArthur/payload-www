@@ -2,8 +2,7 @@ import type { TaskConfig, TaskHandler } from 'payload'
 
 import { findEntityWithConfig } from '../translate/findEntityWithConfig'
 import { translateOperation } from '../translate/operation'
-import { updateEntity } from '../translate/updateEntity'
-import { recordTranslationStatus } from '../review/recordTranslationStatus'
+import { persistTranslation } from '../translate/persistTranslation'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 import { isTranslateMode, type TranslateMode, translateModeArgs } from '../utils/translateMode'
 
@@ -39,7 +38,8 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
       { name: 'resolver', type: 'text', required: false },
       { name: 'mode', type: 'text', required: false }
     ],
-    outputSchema: [],
+    // `failure` is set when the locale was not saved, e.g. `slug clash: …`
+    outputSchema: [{ name: 'failure', type: 'text', required: false }],
     retries: 3,
     handler: async (args) => {
       const { input, job, req } = args as unknown as {
@@ -140,26 +140,18 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
           (result.translatedCount === 0 ? ' (field sync only)' : '')
       })
 
+      let persisted: Awaited<ReturnType<typeof persistTranslation>>
       try {
-        await updateEntity({
-          collectionSlug: collection,
-          data,
-          depth: 0,
-          globalSlug: global,
-          id,
-          locale: toLocale,
-          overrideAccess: true,
-          req
-        })
-
-        await recordTranslationStatus({
+        persisted = await persistTranslation({
           req,
           collectionSlug: collection,
           globalSlug: global,
           id,
           locale: toLocale,
+          data,
           config: latest.config,
-          dataFrom: latest.doc
+          dataFrom: latest.doc,
+          overrideAccess: true
         })
       } catch (error) {
         req.payload.logger.error({
@@ -168,6 +160,10 @@ export function createTranslateTask(options: CreateTranslateTaskOptions = {}): T
         })
         throw error
       }
+
+      // a slug clash or invalid data fails the same way on every retry: the task completes with
+      // the failure as its output, and the workflow fails the job without retrying it
+      if (persisted.failure) return { output: { failure: persisted.failure } }
 
       req.payload.logger.info({
         jobId: job.id,
