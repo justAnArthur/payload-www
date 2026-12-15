@@ -57,7 +57,9 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
   return {
     name: `smtp ${server}`,
     kinds,
-    send: async ({ from, to, replyTo, subject, html, text, headers }) => {
+    send: async ({ kind, from, to, replyTo, subject, html, text, headers }) => {
+      if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
+
       try {
         const { messageId } = await transporter.sendMail({
           from: { name: from.name, address: from.email },
@@ -71,8 +73,9 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
         return { id: messageId }
       } catch (error) {
         const { responseCode, response = '' } = error as SmtpError
-        // 5.1.x: the mailbox or domain does not exist. Other 5xx are refusals of this mail or sender.
-        if (responseCode && responseCode >= 500 && /\b5\.1\.\d+\b/.test(response)) {
+        // these say that the mailbox or its domain does not exist; 5.1.7 and 5.1.8 are about the sender,
+        // and other codes refuse this one mail
+        if (responseCode && responseCode >= 500 && /\b5\.1\.(?:1|2|3|6|10)\b/.test(response)) {
           throw new RecipientRejectedError(response, { cause: error })
         }
         throw error

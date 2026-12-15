@@ -40,11 +40,14 @@ export const fakeTransport = (kinds: MailKind[] = ['transactional', 'marketing',
   return { transport, sent, state }
 }
 
-export const startApp = async (options: Partial<MailsPluginOptions> & Pick<MailsPluginOptions, 'senders'>) => {
+export const startApp = async ({ transactions, ...options }: Partial<MailsPluginOptions> & Pick<MailsPluginOptions, 'senders'> & {
+  /** Off by default on SQLite, on by default on Postgres. */
+  transactions?: boolean
+}) => {
   const directory = mkdtempSync(join(tmpdir(), 'mails-'))
   const config: SanitizedConfig = await buildConfig({
     secret: 'payload-secret-of-the-tests',
-    db: sqliteAdapter({ client: { url: `file:${join(directory, 'test.db')}` }, push: true }),
+    db: sqliteAdapter({ client: { url: `file:${join(directory, 'test.db')}` }, push: true, transactionOptions: transactions ? {} : undefined }),
     editor: lexicalEditor(),
     telemetry: false,
     typescript: { autoGenerate: false },

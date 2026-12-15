@@ -45,6 +45,8 @@ export type MessageDoc = {
   subject?: string | null
   html?: string | null
   text?: string | null
+  approvedAt?: string | null
+  approvedHash?: string | null
   providerId?: string | null
   updatedAt: string
 }
@@ -190,7 +192,7 @@ export const renderMessage = async (
     kind,
     brandKey: mail.brand,
     to,
-    hash: hashContent({ to, ...rendered })
+    hash: hashContent({ kind, sender, to, ...rendered })
   }
 }
 

@@ -10,6 +10,7 @@ import { smtpTransport } from '../src/transports/smtp'
 import type { OutgoingMail } from '../src/types'
 
 const mail: OutgoingMail = {
+  kind: 'marketing',
   from: { name: 'Árthur "A"', email: 'arthur@acme.example' },
   to: 'jana@studio.example',
   replyTo: 'reply@acme.example',
@@ -28,6 +29,7 @@ describe('smtp', () => {
     logger: false,
     onRcptTo: ({ address }, _, done) => {
       if (address.startsWith('gone')) return done(Object.assign(new Error('5.1.1 no such user'), { responseCode: 550 }))
+      if (address.startsWith('sender')) return done(Object.assign(new Error('5.1.8 bad outbound sender'), { responseCode: 550 }))
       if (address.startsWith('spam')) return done(Object.assign(new Error('5.7.1 blocked'), { responseCode: 550 }))
       return done()
     },
@@ -62,9 +64,11 @@ describe('smtp', () => {
   it('tells an address that does not exist from other refusals', async () => {
     const { send } = smtpTransport({ host: '127.0.0.1', port })
     await expect(send({ ...mail, to: 'gone@studio.example' })).rejects.toBeInstanceOf(RecipientRejectedError)
-    const refusal = await send({ ...mail, to: 'spam@studio.example' }).catch((error: unknown) => error)
-    expect(refusal).toBeInstanceOf(Error)
-    expect(refusal).not.toBeInstanceOf(RecipientRejectedError)
+    for (const to of ['spam@studio.example', 'sender@studio.example']) {
+      const refusal = await send({ ...mail, to }).catch((error: unknown) => error)
+      expect(refusal).toBeInstanceOf(Error)
+      expect(refusal).not.toBeInstanceOf(RecipientRejectedError)
+    }
   })
 })
 
@@ -84,6 +88,14 @@ describe('resend', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({
       from: '"Árthur A" <arthur@acme.example>', to: ['jana@studio.example'], reply_to: 'reply@acme.example', headers: mail.headers
     })
+  })
+
+  it('does not post a cold mail, whatever `kinds` says', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const widened = { ...resendTransport({ apiKey: 'k' }), kinds: ['cold'] as const }
+    await expect(widened.send({ ...mail, kind: 'cold' })).rejects.toThrow('does not carry cold mail')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('rejects on an error and on an answer without an id', async () => {

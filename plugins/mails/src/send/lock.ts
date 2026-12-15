@@ -8,18 +8,20 @@ import { createOnce } from '../ids'
 export const STALE_AFTER = 15 * 60 * 1000
 
 /**
- * Runs `action` while no other request or process acts for this sender. The lock is a row in the
- * database, because the app may run in many processes.
+ * Runs `action` while no other request or process holds `key`, e.g. the sender. The lock is a row in the
+ * database, because the app may run in many processes. A taken lock is an error, never a wait, so two
+ * locks at a time cannot block each other.
  */
-export const withSenderLock = async <T>(payload: Payload, sender: string, action: () => Promise<T>): Promise<T> => {
-  const { docs } = await payload.find({ collection: LOCKS, where: { sender: { equals: sender } }, limit: 1, depth: 0 })
+export const withLock = async <T>(payload: Payload, key: string, action: () => Promise<T>): Promise<T> => {
+  const { docs } = await payload.find({ collection: LOCKS, where: { key: { equals: key } }, limit: 1, depth: 0 })
   if (docs[0] && Date.now() - new Date(docs[0].createdAt).getTime() > STALE_AFTER) {
-    await payload.delete({ collection: LOCKS, where: { id: { equals: docs[0].id } } })
+    // by its age too: SQLite may give the id to the lock that somebody else takes in the meantime
+    const { id, createdAt } = docs[0]
+    await payload.delete({ collection: LOCKS, where: { and: [{ id: { equals: id } }, { createdAt: { equals: createdAt } }] } })
   }
-  const lock = await createOnce(payload, LOCKS, { field: 'sender', value: sender })
-  if (lock === null) {
-    throw new ConflictError('The sender is busy with another mail. Try again in a moment.')
-  }
+
+  const lock = await createOnce(payload, LOCKS, { field: 'key', value: key })
+  if (lock === null) throw new ConflictError('Another mail of this sender or to this contact is on its way. Try again in a moment.')
 
   try {
     return await action()

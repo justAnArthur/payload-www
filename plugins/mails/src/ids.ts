@@ -18,25 +18,28 @@ export const routeId = (req: PayloadRequest): DocID => {
 /**
  * Creates a row whose `unique` field decides who was first, and resolves to its id, or to `null` when
  * such a row is there already, also when another request created it at the same moment.
+ *
+ * Pass `req` only to take part in its transaction. Without it the row is committed at once, which a lock
+ * needs.
  */
 export const createOnce = async (
   payload: Payload,
   collection: string,
   unique: { field: string; value: string },
-  data: Record<string, unknown> = {}
+  { data, req }: { data?: Record<string, unknown>; req?: PayloadRequest } = {}
 ): Promise<DocID | null> => {
   const exists = async () => {
-    const { totalDocs } = await payload.count({ collection, where: { [unique.field]: { equals: unique.value } } })
+    const { totalDocs } = await payload.count({ collection, where: { [unique.field]: { equals: unique.value } }, req })
     return totalDocs > 0
   }
-  if (await exists()) return null
+  const create = async () =>
+    (await payload.create({ collection, data: { ...data, [unique.field]: unique.value }, req })).id
 
+  if (await exists()) return null
   try {
-    // without `req`: the row has to be committed at once, not with the caller's transaction
-    const { id } = await payload.create({ collection, data: { ...data, [unique.field]: unique.value } })
-    return id
-  } catch (error) {
-    if (await exists()) return null
-    throw error
+    return await create()
+  } catch {
+    // somebody was faster, or was and is gone again; a fault of another kind comes back on the second try
+    return (await exists()) ? null : create()
   }
 }

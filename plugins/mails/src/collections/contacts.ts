@@ -4,12 +4,12 @@ import { APIError } from 'payload'
 import { CONTACTS, MESSAGES } from '../constants'
 import { optOutEndpoints } from '../endpoints/optOut'
 import type { MailsContext } from '../options'
-import { cancelUnsent, isSuppressed, suppress } from '../send/suppression'
-import { hashEmail, normalizeEmail } from '../token'
+import { afterTakenOff, isSuppressed } from '../send/suppression'
+import { normalizeEmail } from '../token'
 import { keyValues } from './keyValues'
 
 export const createContactsCollection = (context: MailsContext): CollectionConfig => {
-  const { access, languages, secret } = context
+  const { access, languages } = context
 
   return {
     slug: CONTACTS,
@@ -105,7 +105,7 @@ export const createContactsCollection = (context: MailsContext): CollectionConfi
       beforeChange: [
         async ({ data, originalDoc, req }) => {
           const { email, status } = { ...originalDoc, ...data }
-          if (status === 'active' && (await isSuppressed(context, req.payload, email))) {
+          if (status === 'active' && (await isSuppressed(context, req.payload, email, req))) {
             throw new APIError(
               `${email} opted out or bounced before, so it cannot be active.`, 422, undefined, true
             )
@@ -114,11 +114,11 @@ export const createContactsCollection = (context: MailsContext): CollectionConfi
         }
       ],
       afterChange: [
-        async ({ doc, req }) => {
+        async ({ doc, previousDoc, req }) => {
           if (doc.status === 'active') return
-          await suppress(req.payload, hashEmail(secret, doc.email), doc.status)
-          const reason = doc.status === 'bounced' ? 'The address bounced.' : 'The contact opted out.'
-          await cancelUnsent(req.payload, { contact: doc.id }, reason, req)
+          // a bounce is about the address, so a corrected one is not held back; an opt-out is about the person
+          if (doc.status === 'bounced' && previousDoc?.status === 'bounced') return
+          await afterTakenOff(context, req.payload, doc, doc.status, req)
         }
       ],
       beforeDelete: [

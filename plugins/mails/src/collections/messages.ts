@@ -32,6 +32,12 @@ const isSame = (field: string, a: unknown, b: unknown) => {
   return JSON.stringify(read(a)) === JSON.stringify(read(b))
 }
 
+/** What only the plugin writes, in `send/`. */
+const STATE = [
+  'status', 'error', 'followUpOf', 'approvedAt', 'approvedBy', 'approvedHash', 'sentAt', 'repliedAt', 'kind', 'brand',
+  'to', 'subject', 'providerId', 'html', 'text'
+] as const
+
 const written = (field: Field): Field =>
   ({ ...field, access: pluginOnly, admin: { readOnly: true, ...field.admin } }) as Field
 
@@ -135,7 +141,7 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
       written({ name: 'sentAt', type: 'date', admin: shown('sentAt') }),
       written({ name: 'repliedAt', type: 'date', admin: shown('repliedAt') }),
       // the approved mail, exactly as it goes out; shown by the review panel
-      ...(['kind', 'brand', 'to', 'subject', 'providerId'] as const).map((name) =>
+      ...(['kind', 'brand', 'to', 'subject', 'approvedHash', 'providerId'] as const).map((name) =>
         written({ name, type: 'text', admin: { hidden: true } })
       ),
       written({ name: 'html', type: 'textarea', admin: { hidden: true } }),
@@ -143,11 +149,13 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
     ],
     hooks: {
       beforeChange: [
-        ({ data, operation, originalDoc }) => {
-          if ((data.followUpOf ?? originalDoc?.followUpOf) && data.followUp?.mail) {
+        ({ context: { followUpOf }, data, operation, originalDoc }) => {
+          if (operation === 'update' && originalDoc.followUpOf && data.followUp?.mail) {
             throw new APIError('A follow-up cannot have a follow-up.', 422, undefined, true)
           }
-          if (operation === 'create') return { ...data, status: 'draft' }
+          const content = Object.fromEntries(Object.entries(data).filter(([key]) => !STATE.includes(key as never)))
+          // also for a duplicate, which brings the whole state of the original
+          if (operation === 'create') return { ...content, status: 'draft', followUpOf }
 
           if (originalDoc.status !== 'draft') {
             const changed = CONTENT.filter((field) => field in data && !isSame(field, data[field], originalDoc[field]))
@@ -158,7 +166,9 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
               )
             }
           }
-          return data
+          // Payload fills in the state as it was read before. Writing that back could undo a send or a
+          // cancellation that finished in the meantime.
+          return content
         }
       ]
     }

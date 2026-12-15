@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
-import type { DocID } from './types'
+import type { DocID, MailKind, Sender } from './types'
 
 const hmac = (secret: string, purpose: string, value: string) =>
   createHmac('sha256', secret).update(`${purpose}:${value}`).digest('base64url')
@@ -31,5 +31,14 @@ export const verifyOptOut = (secret: string, token: string): OptOutClaim | null 
 }
 
 /** Identifies exactly what was shown, so an approval counts for that and nothing else. */
-export const hashContent = (mail: { to: string; subject: string; html: string; text: string }) =>
-  createHash('sha256').update(JSON.stringify([mail.to, mail.subject, mail.html, mail.text])).digest('base64url')
+export const hashContent = ({ kind, sender, to, subject, html, text }: {
+  kind: MailKind
+  sender: Pick<Sender, 'from' | 'replyTo'>
+  to: string
+  subject: string
+  html: string
+  text: string
+}) =>
+  createHash('sha256')
+    .update(JSON.stringify([kind, sender.from.name, sender.from.email, sender.replyTo, to, subject, html, text]))
+    .digest('base64url')

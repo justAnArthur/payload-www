@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { writeState } from '../src/send/suppression'
 import { type App, createContact, createMail, createMessage, fakeTransport, startApp } from './app'
 
 const { transport, sent } = fakeTransport()
@@ -68,6 +69,27 @@ describe('endpoints', () => {
     expect(json.html).toContain('&lt;b&gt;{{contact.name}}&lt;/b&gt;')
   })
 
+  it('answers a broken body with 400', async () => {
+    expect((await app.request('POST', `/mail-messages/${message}/test`, { token: tokens.boss, body: null })).status).toBe(400)
+  })
+
+  it('a test cannot reach a contact by changing the own address', async () => {
+    const victim = await createContact(app.payload)
+    const token = await app.login('users', 'sly@acme.example', { role: 'editor' })
+    const { docs } = await app.payload.find({ collection: 'users', where: { email: { equals: 'sly@acme.example' } } })
+    await app.payload.update({ collection: 'users', id: docs[0].id, data: { email: victim.email } })
+    expect((await app.request('POST', `/mail-messages/${message}/test`, { token, body: {} })).status).toBe(403)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('a duplicate is a clean draft', async () => {
+    const token = tokens.boss
+    await writeState(app.payload, message, { status: 'sent', html: 'x', to: 'a@b.example', approvedBy: 'me', sentAt: new Date().toISOString() })
+    const { json } = await app.request('POST', `/mail-messages/${message}/duplicate`, { token, body: {} })
+    expect(json.doc.status).toBe('draft')
+    for (const field of ['html', 'to', 'approvedBy', 'sentAt', 'followUpOf']) expect(json.doc[field], field).toBeFalsy()
+  })
+
   it('approves and sends over HTTP', async () => {
     const path = `/mail-messages/${message}`
     const { json } = await app.request('GET', `${path}/review`, { token: tokens.boss })
@@ -113,7 +135,7 @@ describe('collections', () => {
   })
 
   it('keep a sent message', async () => {
-    await app.payload.update({ collection: 'mail-messages', id: message, data: { status: 'sent' } })
+    await writeState(app.payload, message, { status: 'sent' })
     await app.request('DELETE', `/mail-messages/${message}`, { token: tokens.boss })
     expect((await app.payload.findByID({ collection: 'mail-messages', id: message })).status).toBe('sent')
   })

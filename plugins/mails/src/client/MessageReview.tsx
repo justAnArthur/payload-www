@@ -110,7 +110,9 @@ export const MessageReview = () => {
         <>
           <div style={box}>
             <div>From: {review.from}</div>
+            {review.replyTo && <div>Replies to: {review.replyTo}</div>}
             <div>To: {review.to}</div>
+            <div>Kind: {review.kind}</div>
             <div>Subject: <strong>{review.subject}</strong></div>
           </div>
           {/* no scripts and no access to the admin, whatever the mail contains */}

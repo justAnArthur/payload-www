@@ -158,7 +158,7 @@ The host has to run the queue: `jobs.autoRun` on a server that stays up, or a cr
 | `locale` | | required without `localization` in the config |
 | `labels` | en, sk, cs, de, uk | the opt-out and source texts of other languages |
 | `mediaCollection` | | lets image blocks pick a file; it must be publicly readable |
-| `testRecipients` | | addresses a test may go to, besides the sender's own |
+| `testRecipients` | | addresses a test may go to, besides the user's own; never a contact or a suppressed address |
 | `access` | users who can open the admin | `read`, `edit` and `send`, each `({ req }) => boolean` |
 | `schedule` | | see above |
 
@@ -170,6 +170,7 @@ people than `access.edit` if somebody other than the writer should approve.
 - **A message stuck in "Sending"**: the app stopped during the send, so the mail may have gone out. Nothing
   sends it again. Check the mailbox, then cancel the message (possible after 15 minutes).
 - **A failed message** can still have been delivered, for example after a timeout. Check before you reopen it.
+- **A bounced contact** can be made active again once its address is corrected.
 - **Bounces that come back later** as a mail, and answers, are not read. Mark them by hand.
 - Use PNG, JPEG or GIF images.
 

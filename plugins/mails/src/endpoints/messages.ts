@@ -1,4 +1,5 @@
 import type { Endpoint, PayloadRequest } from 'payload'
+import { APIError } from 'payload'
 
 import { assertAccess } from '../access'
 import { routeId } from '../ids'
@@ -15,6 +16,18 @@ type Action = (args: {
   body: Record<string, unknown>
 }) => Promise<object | void>
 
+const readBody = async (req: PayloadRequest): Promise<Record<string, unknown>> => {
+  const text = await req.text?.()
+  if (!text) return {}
+  try {
+    const body: unknown = JSON.parse(text)
+    if (body && typeof body === 'object') return body as Record<string, unknown>
+  } catch {
+    // the same answer as for JSON that is not an object
+  }
+  throw new APIError('The body has to be a JSON object.', 400, undefined, true)
+}
+
 export const messageEndpoints = (context: MailsContext): Endpoint[] => {
   const { edit, read, send } = context.access
 
@@ -23,8 +36,7 @@ export const messageEndpoints = (context: MailsContext): Endpoint[] => {
     method: 'post',
     handler: async (req) => {
       await assertAccess(access, req)
-      const text = await req.text?.()
-      const body = text ? (JSON.parse(text) as Record<string, unknown>) : {}
+      const body = await readBody(req)
       const result = await action({ req, id: routeId(req), actor: req.user, body })
       return Response.json(result ?? { ok: true })
     }

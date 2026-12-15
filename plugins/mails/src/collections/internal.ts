@@ -59,5 +59,5 @@ export const locksCollection: CollectionConfig = {
   access: { read: nobody, create: nobody, update: nobody, delete: nobody },
   admin: { hidden: true },
   graphQL: false,
-  fields: [{ name: 'sender', type: 'text', required: true, unique: true, index: true }]
+  fields: [{ name: 'key', type: 'text', required: true, unique: true, index: true }]
 }

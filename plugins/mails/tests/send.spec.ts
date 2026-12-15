@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { RecipientRejectedError } from '../src/errors'
 import { resolveOptions } from '../src/options'
+import { writeState } from '../src/send/suppression'
 import { approveMessage, reviewMessage, sendDue, sendMessage, sendTest } from '../src/send/actions'
 import { type App, brand, createContact, createMail, createMessage, fakeTransport, ORIGIN, SECRET, startApp } from './app'
 
@@ -10,6 +11,7 @@ const bulk = fakeTransport(['transactional', 'marketing'])
 const from = { name: 'Arthur', email: 'arthur@acme.example' }
 const senders = {
   main: { brand: 'acme', from, transport: main.transport, dailyCap: 3, coldSpacingMinutes: 10 },
+  second: { brand: 'acme', from: { name: 'B', email: 'b@acme.example' }, transport: main.transport, dailyCap: 3, coldSpacingMinutes: 10 },
   bulk: { brand: 'acme', from, transport: bulk.transport, dailyCap: 100 }
 }
 const options = { secret: SECRET, serverURL: ORIGIN, brands: { acme: brand }, countries: { SK: { cold: ['published'] } }, senders } as const
@@ -95,6 +97,61 @@ describe('from draft to sent', () => {
     await expect(approveMessage(context(), app.payload, { id: message.id, hash, actor, now })).rejects.toThrow('changed since')
     await expect(approveMessage(context(), app.payload, { id: message.id, hash: undefined, actor, now })).rejects.toThrow('changed since')
     expect((await get(message.id)).status).toBe('draft')
+  })
+
+  it('refuses an approval when the sender is another one than shown', async () => {
+    const { message } = await draft()
+    const { hash } = await reviewMessage(context(), app.payload, message.id, now)
+    await app.payload.update({ collection: 'mail-messages', id: message.id, data: { sender: 'second' } })
+    await expect(approveMessage(context(), app.payload, { id: message.id, hash, actor, now })).rejects.toThrow('changed since')
+  })
+
+  it('refuses to send when the sender changed in the config since', async () => {
+    const { message } = await draft()
+    await approve(message.id)
+    const changed = context()
+    changed.senders = { ...changed.senders, main: { ...changed.senders.main, replyTo: 'other@acme.example' } }
+    await expect(sendMessage(changed, app.payload, { id: message.id, actor, now })).rejects.toThrow('sender changed in the config')
+    expect(main.sent).toHaveLength(0)
+  })
+
+  it('uses an approval once, even if the state were set back', async () => {
+    const { message } = await draft()
+    await approve(message.id)
+    await send(message.id)
+    await writeState(app.payload, message.id, { status: 'approved' })
+    await expect(send(message.id, later(60))).rejects.toThrow('used already')
+    expect(main.sent).toHaveLength(1)
+  })
+
+  it('an edit that overlaps the send does not set the state back', async () => {
+    const { message } = await draft({ values: [{ key: 'a', value: 'b' }] })
+    await approve(message.id)
+    const { db } = app.payload
+    const write = db.updateOne
+    let sending: Promise<void> | undefined
+    // the edit has read "approved"; before it writes, the mail goes out
+    db.updateOne = async (args) => {
+      db.updateOne = write
+      sending = send(message.id)
+      await sending
+      return write.call(db, args)
+    }
+    await app.payload.update({ collection: 'mail-messages', id: message.id, data: { sender: 'main' } })
+    expect(sending).toBeDefined()
+    expect(await get(message.id)).toMatchObject({ status: 'sent', values: [{ key: 'a', value: 'b' }] })
+  })
+
+  it('does not write to one contact from two senders at once', async () => {
+    const { person, mail, message } = await draft()
+    const other = await createMessage(app.payload, { mail: mail.id, contact: person.id, sender: 'second' })
+    await approve(message.id)
+    await approve(other.id)
+    main.state.delay = 50
+    const results = await Promise.allSettled([send(message.id), send(other.id)])
+    main.state.delay = undefined
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    expect(main.sent).toHaveLength(1)
   })
 
   it('locks the content after the approval, until it is reopened', async () => {
@@ -304,6 +361,27 @@ describe('the scheduled job', () => {
   })
 })
 
+describe('a contact or a config that changed', () => {
+  it('a message of a removed sender fails and does not stop the others', async () => {
+    const orphan = await draft()
+    const good = await draft()
+    await approve(orphan.message.id)
+    await approve(good.message.id, later(1))
+    await writeState(app.payload, orphan.message.id, { sender: 'gone' })
+    expect(await sendDue(context(), app.payload, later(2))).toEqual({ sent: 1, failed: 1, waiting: 0 })
+    expect(await get(orphan.message.id)).toMatchObject({ status: 'failed', error: expect.stringContaining('"gone"') })
+  })
+
+  it('a bounced contact can get a corrected address', async () => {
+    const { person } = await draft()
+    const edit = (data: object) => app.payload.update({ collection: 'mail-contacts', id: person.id, data })
+    await edit({ status: 'bounced' })
+    await expect(edit({ status: 'active' })).rejects.toThrow('opted out or bounced before')
+    await edit({ email: 'right@studio.example' })
+    expect((await edit({ status: 'active' })).status).toBe('active')
+  })
+})
+
 describe('opt-out', () => {
   const linkOf = async () => {
     const { person, message } = await draft()
@@ -331,6 +409,17 @@ describe('opt-out', () => {
     await app.payload.delete({ collection: 'mail-contacts', id: person.id })
     expect(await app.request('POST', path)).toMatchObject({ status: 200 })
     await expect(createContact(app.payload, { email: person.email.toUpperCase() })).rejects.toThrow('opted out or bounced before')
+  })
+
+  it('holds for the person, also when the address changed or the language left the config', async () => {
+    const { person, path } = await linkOf()
+    await app.payload.update({ collection: 'mail-contacts', id: person.id, data: { email: `new-${person.email}` } })
+    await app.payload.db.updateOne({ collection: 'mail-contacts', id: person.id, data: { language: 'xx' } })
+    expect(await app.request('POST', path)).toMatchObject({ status: 200 })
+    expect(await statusOf(person.id)).toBe('optedOut')
+    for (const email of [person.email, `new-${person.email}`]) {
+      await expect(createContact(app.payload, { email, name: 'x' })).rejects.toThrow()
+    }
   })
 
   it('refuses a token that was changed', async () => {

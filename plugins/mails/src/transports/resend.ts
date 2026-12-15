@@ -11,7 +11,10 @@ export const resendTransport = ({ apiKey }: { apiKey: string }): MailTransport =
   return {
     name: 'resend',
     kinds: ['transactional', 'marketing'],
-    send: async ({ from, to, replyTo, subject, html, text, headers, idempotencyKey }) => {
+    send: async ({ kind, from, to, replyTo, subject, html, text, headers, idempotencyKey }) => {
+      // also here, so that a host that widens `kinds` by hand does not get past it
+      if (kind === 'cold') throw new Error('Resend does not carry cold mail.')
+
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {

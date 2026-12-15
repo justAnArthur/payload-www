@@ -69,7 +69,7 @@ export const createInterpolator = (scope: Scope, { design = false } = {}): Inter
 
   const fill = (template: string, where: string, encode: (value: string) => string = (value) => value) => {
     const literal = template.replace(PLACEHOLDER, '')
-    if (literal.includes('{{') || literal.includes('}}')) {
+    if (/\{\{|\}\}/.test(literal) || /\{\{\{|\}\}\}/.test(template)) {
       report(`${where}: a placeholder is not closed or is split by formatting.`)
     }
     const single = literal.match(SINGLE_BRACES)
@@ -87,7 +87,7 @@ export const createInterpolator = (scope: Scope, { design = false } = {}): Inter
         else if (!open.includes(placeholder)) open.push(placeholder)
         return placeholder
       }
-      if (value.includes('{{') || value.includes('}}')) {
+      if (/\{\{|\}\}/.test(value) || SINGLE_BRACES.test(value)) {
         report(`${where}: the value of ${placeholder} contains a placeholder itself.`)
         return placeholder
       }

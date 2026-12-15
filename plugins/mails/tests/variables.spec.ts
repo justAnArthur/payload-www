@@ -8,7 +8,8 @@ const scope: Scope = {
   values: [
     { key: 'url', value: 'https://norma.example/r/1?x=a b' },
     { key: 'script', value: 'javascript:alert(1)' },
-    { key: 'nested', value: 'see {{contact.name}}' }
+    { key: 'nested', value: 'see {{contact.name}}' },
+    { key: 'single', value: 'Hi {firstname}' }
   ],
   findingsCount: 3,
   sender: { name: 'Arthur', email: 'a@acme.example' },
@@ -39,6 +40,8 @@ describe('variables', () => {
     ['{{contact.name', 'is not closed'],
     ['contact.name}}', 'is not closed'],
     ['{contact_name}', 'double braces'],
+    ['{{{contact.name}}}', 'is not closed'],
+    ['{{values.single}}', 'contains a placeholder itself'],
     ['{{values.nested}}', 'contains a placeholder itself']
   ])('names the problem of %s', (template, reason) => {
     const { problems } = run('text', `Hi ${template}!`)

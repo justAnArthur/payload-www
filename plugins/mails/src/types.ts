@@ -16,6 +16,7 @@ export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
 export type DocID = number | string
 
 export type OutgoingMail = {
+  kind: MailKind
   from: { name: string; email: string }
   to: string
   replyTo?: string
