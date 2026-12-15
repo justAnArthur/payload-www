@@ -20,6 +20,7 @@ bun add @justanarthur/payload-www \
 | `@justanarthur/payload-www` | `packages/payload-www` | [README](packages/payload-www/README.md) | Reusable Payload website template — config builder, collections, globals, blocks, fields, access, hooks, metadata (JSON-LD, hreflang), page renderers, and test helpers. |
 | `@justanarthur/payload-plugin-guide` | `plugins/guide` | [README](plugins/guide/README.md) | Editor how-to page in the admin: shared Slovak/English chapters, a chapter generated from the config, and per-site chapters. Standalone: hosts add it to `plugins`. |
 | `@justanarthur/payload-imagehash-plugin` | `plugins/imagehash` | [README](plugins/imagehash/README.md) | Automatic Blurhash / Thumbhash / LQIP encoding of uploaded images. |
+| `@justanarthur/payload-plugin-mails` | `plugins/mails` | [README](plugins/mails/README.md) | Design mails, personalise them per contact and send them one by one through Resend or SMTP, with approval, opt-out and country rules. Standalone: hosts add it to `plugins`. |
 | `@justanarthur/payload-plugin-seo` | `plugins/seo` | [README](plugins/seo/README.md) | Meta title, description, image and preview fields, with auto-generation hooks and a built-in OpenAI fallback. |
 | `@justanarthur/payload-plugin-translator` | `plugins/translate` | [README](plugins/translate/README.md) | Automatic localization via Google, OpenAI, LibreTranslate, or custom resolvers. |
 | `@justanarthur/payload-storage-openinary` | `plugins/storage-openinary` | [README](plugins/storage-openinary/README.md) | Storage adapter that keeps upload collections on a self-hosted Openinary server. Standalone: hosts add it to `plugins`. |
@@ -136,6 +137,7 @@ A commit's scope decides which package is bumped. The mapping is declared per pa
 | `@justanarthur/payload-www` | `payload-www`, `render`, `revalidation`, `www` |
 | `@justanarthur/payload-plugin-guide` | `guide`, `plugin-guide` |
 | `@justanarthur/payload-imagehash-plugin` | `imagehash`, `imghash`, `blurhash`, `thumbhash` |
+| `@justanarthur/payload-plugin-mails` | `mails`, `plugin-mails` |
 | `@justanarthur/payload-plugin-seo` | `seo` |
 | `@justanarthur/payload-plugin-translator` | `translate`, `translator`, `translation` |
 | `@justanarthur/payload-storage-openinary` | `storage-openinary`, `openinary` |

@@ -1,0 +1,183 @@
+# @justanarthur/payload-plugin-mails
+
+Design mails in Payload, personalise them per contact, and send them one by one. Opted-in and
+transactional mail goes through Resend, one-to-one cold mail through a normal mailbox over SMTP.
+
+What it will not do: send cold mail through Resend, send anything to somebody who opted out, send a mail
+with a missing value, or send a cold mail that no person approved. The reasoning is in
+[docs/design.md](docs/design.md).
+
+## Install
+
+```bash
+bun add @justanarthur/payload-plugin-mails
+```
+
+Peers: `payload`, `@payloadcms/ui`, `@payloadcms/richtext-lexical` (^3.85), `react`, `react-dom` (^19.2).
+
+```ts
+import { mailsPlugin } from '@justanarthur/payload-plugin-mails'
+import { resendTransport } from '@justanarthur/payload-plugin-mails/transports/resend'
+import { smtpTransport } from '@justanarthur/payload-plugin-mails/transports/smtp'
+
+mailsPlugin({
+  secret: process.env.MAILS_SECRET ?? '', // 32+ characters; an empty one stops the app
+  serverURL: 'https://cms.example.com',
+  brands: {
+    acme: {
+      name: 'Acme',
+      company: 'Acme Ltd',
+      postalAddress: '1 Example Street, 811 01 Bratislava, Slovakia',
+      privacyUrl: 'https://acme.example/privacy',
+      logo: { url: 'https://acme.example/logo.png', alt: 'Acme', width: 140, height: 32 },
+      colors: { accent: '#2348c7' }
+    }
+  },
+  senders: {
+    news: {
+      brand: 'acme',
+      from: { name: 'Acme', email: 'news@acme.example' },
+      transport: resendTransport({ apiKey: process.env.RESEND_API_KEY ?? '' }),
+      dailyCap: 100
+    },
+    outreach: {
+      brand: 'acme',
+      from: { name: 'Robin from Acme', email: 'robin@try-acme.example' },
+      transport: smtpTransport({
+        host: 'smtp.gmail.com',
+        port: 465,
+        auth: { user: 'robin@try-acme.example', pass: process.env.OUTREACH_SMTP_PASSWORD ?? '' }
+      }),
+      dailyCap: 10,
+      coldSpacingMinutes: 10
+    }
+  },
+  countries: { SK: { cold: ['published'] } }
+})
+```
+
+Then run `payload generate:importmap`, and create a migration if your database uses them.
+
+### Keep the secret
+
+`secret` signs the opt-out links and keys the suppression list. If it changes, links in mails already sent
+stop working and the list no longer recognises the people on it. Back it up, and do not share it between
+environments.
+
+## The two transports
+
+**Resend** (`resendTransport`) carries `transactional` and `marketing` mail. Resend's
+[acceptable use policy](https://resend.com/legal/acceptable-use) wants an opt-in from every recipient, so a
+cold mail is refused, also when you point `smtpTransport` at Resend. Set it up:
+
+1. Verify the sending domain in Resend (SPF and DKIM).
+2. Create an API key that may only send, and put it in the environment.
+
+**SMTP** (`smtpTransport`) also carries `cold` mail, from a normal mailbox. Use a separate domain, so that
+complaints do not hurt your main one. For Google Workspace:
+
+1. Create the mailbox on the separate domain, and set up SPF, DKIM and DMARC for it.
+2. Turn on 2-step verification and create an app password, or use OAuth2:
+   `auth: { type: 'OAuth2', user, clientId, clientSecret, refreshToken }`.
+3. Use `smtp.gmail.com` with port 465, or port 587, where STARTTLS is required.
+
+The certificate is always checked. Credentials may only be left out for a catcher on `localhost`. Hosts of
+bulk-mail services (SES, Mailgun, SendGrid, Brevo and others) do not carry cold mail.
+
+To write your own transport, return `{ name, kinds, send }` (type `MailTransport`). Throw
+`RecipientRejectedError` when the address does not exist, and the contact is marked as bounced.
+
+## Using it
+
+1. **Mails**: design the mail. The live preview follows what you type and lists the variables that each
+   contact or message will fill.
+2. **Contacts**: say where you found the person and on which basis you may write.
+3. **Messages**: pick a contact, a mail and a sender, add the values and findings, and save. Below the form
+   you see the result for this contact and whatever blocks it. Send a test to yourself, then **Approve**,
+   then **Send now**.
+4. After an answer, press **Mark as replied**. A waiting follow-up is cancelled.
+
+### Variables
+
+| | |
+|---|---|
+| `{{contact.name}}` | also `email`, `company`, `site`, `country`, `language`, `source` |
+| `{{contact.fields.greeting}}` | a custom field of the contact |
+| `{{values.score}}` | a value of this message |
+| `{{findings.count}}` | how many findings this message has |
+| `{{sender.name}}`, `{{sender.email}}`, `{{brand.name}}`, `{{brand.company}}` | from the config |
+
+They work in texts, subjects and links. A missing value, an unknown name or a text that is empty in the
+contact's language blocks the mail, and the error names the place.
+
+### Rules
+
+| kind | basis it needs |
+|---|---|
+| Transactional | opted in, or customer |
+| Marketing | opted in |
+| Cold | one that `countries` lists for the contact's country |
+
+- Cold mail to DE, AT and CZ is blocked by default, as is any country without a rule and any contact
+  without a country. The rules are yours to set; this package is not legal advice.
+- An address that got a cold mail gets no other one for `coldPauseDays` (90), except the one follow-up.
+- `dailyCap` counts each attempt in the last 24 hours. `coldSpacingMinutes` is the least time between two
+  cold mails of a sender.
+- Marketing and cold mails always carry the company, its address, an opt-out link and the
+  `List-Unsubscribe` headers.
+- Deleting a contact deletes its messages. The log and, after an opt-out, a keyed hash of the address stay.
+- A suppression can be lifted by deleting its row, for example when somebody opts in again.
+
+### Follow-up
+
+Pick a follow-up mail on the message. When the first mail was sent, a draft is made that is due after
+`afterWorkingDays` (5, public holidays not considered). It needs its own approval, goes into the same thread
+over SMTP, and is cancelled by a reply mark or an opt-out.
+
+### Sending on a schedule
+
+By default a person presses **Send now**. With `schedule`, approved messages go out by themselves as the cap
+and the spacing allow, at most one cold mail per sender and run:
+
+```ts
+schedule: { cron: '*/10 * * * *', queue: 'mails' }
+```
+
+The host has to run the queue: `jobs.autoRun` on a server that stays up, or a cron that calls Payload's
+`/api/payload-jobs/run` on serverless.
+
+## Options
+
+| option | default | |
+|---|---|---|
+| `secret` | required | see above |
+| `serverURL` | the config's `serverURL` | public `https` origin for links |
+| `brands`, `senders` | required | see the example |
+| `countries` | DE, AT, CZ blocked | merged over the default |
+| `coldPauseDays` | `90` | |
+| `locale` | | required without `localization` in the config |
+| `labels` | en, sk, cs, de, uk | the opt-out and source texts of other languages |
+| `mediaCollection` | | lets image blocks pick a file; it must be publicly readable |
+| `testRecipients` | | addresses a test may go to, besides the sender's own |
+| `access` | users who can open the admin | `read`, `edit` and `send`, each `({ req }) => boolean` |
+| `schedule` | | see above |
+
+`access.send` covers approving, sending, cancelling, reopening and lifting a suppression. Give it to fewer
+people than `access.edit` if somebody other than the writer should approve.
+
+## Good to know
+
+- **A message stuck in "Sending"**: the app stopped during the send, so the mail may have gone out. Nothing
+  sends it again. Check the mailbox, then cancel the message (possible after 15 minutes).
+- **A failed message** can still have been delivered, for example after a timeout. Check before you reopen it.
+- **Bounces that come back later** as a mail, and answers, are not read. Mark them by hand.
+- Use PNG, JPEG or GIF images.
+
+## Later
+
+Open and click tracking, A/B tests, visual drag and drop, reply syncing, bounce webhooks, bulk sends to
+opted-in lists, an API for mails triggered by code, marketing to customers without opt-in.
+
+## License
+
+MIT
