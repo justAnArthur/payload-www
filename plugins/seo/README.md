@@ -41,6 +41,14 @@ out. An unset or blank (empty or whitespace-only) `OPENAI_API_KEY` keeps AI gene
 A blank `openaiApiKey` passed in options throws when the config is built: leave the option out
 instead of forwarding an environment variable that may be empty.
 
+Pass `openaiApiKey: false` to switch the model off whatever the environment holds, e.g. when
+`OPENAI_API_KEY` is set for another plugin. `generateSEO` and the heuristic pass still run.
+
+### Who can generate
+
+`POST /api/plugin-seo/generate` answers only users who can open the admin panel (Payload's
+`canAccessAdmin`). Anyone else gets a 401, and neither `generateSEO` nor OpenAI is called.
+
 ## Auto-generate meta on save
 
 Set `autoGenerate` on the plugin to fill empty meta fields automatically —
@@ -128,7 +136,7 @@ remaining empty slots. Generator failures or timeouts never block the save.
 | `globals` | `GlobalSlug[]` | — | Globals to add the `meta` group to. |
 | `fields` | `(args) => Field[]` | — | Override the default `meta` field. |
 | `generateSEO` | `GenerateSEO` | — | User-supplied generation function. |
-| `openaiApiKey` | `string` | `OPENAI_API_KEY` | OpenAI key for the built-in fallback. Blank throws; see [OpenAI key](#openai-key). |
+| `openaiApiKey` | `string \| false` | `OPENAI_API_KEY` | OpenAI key for the built-in fallback. `false` switches it off; blank throws; see [OpenAI key](#openai-key). |
 | `tabbedUI` | `boolean` | `false` | Group fields into Content / SEO tabs. |
 | `uploadsCollection` | `CollectionSlug` | — | Slug for image-relation fields. |
 | `interfaceName` | `string` | — | TS interface name for the `meta` group. |
@@ -136,6 +144,8 @@ remaining empty slots. Generator failures or timeouts never block the save.
 
 ## Behaviour notes
 
+- The auto-generate hook runs after the collection's or global's own `beforeChange` hooks, so it
+  derives the meta from the data they leave.
 - The plugin only writes into **empty** secondary slots (`ogTitle`, `twitterTitle`, etc.) — your
   editor-set values are never overwritten.
 - The built-in OpenAI fallback (when only `openaiApiKey` is set) uses `gpt-4o-mini` and runs on every
