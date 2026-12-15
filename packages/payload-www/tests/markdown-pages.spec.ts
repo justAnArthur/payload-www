@@ -110,6 +110,7 @@ describe('link groups', () => {
 })
 
 describe('array rows of a label and a URL', () => {
+  const richText = (text: string) => ({ root: { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', text }] }] } })
   const resolveLink = createLinkResolver({ siteUrl, locale: 'en', routing: routing as never, pathPrefixes: {} })
   const render = (rowFields: unknown[], rows: unknown[]) => fieldsToMarkdown({
     fields: [{ name: 'links', type: 'array', fields: rowFields }] as unknown as Field[],
@@ -136,6 +137,31 @@ describe('array rows of a label and a URL', () => {
 
   it('prints the label alone when the URL is empty or means nothing off the page', () => {
     expect(render([label, url], [{ label: 'Soon', url: '' }, { label: 'Jump down', url: '#pricing' }])).toBe('Soon\n\nJump down')
+  })
+
+  it('prints what the generic walk prints when the fields are not a text label and a URL', () => {
+    const reference = { name: 'reference', type: 'relationship' }
+    const richLabel = { name: 'label', type: 'richText' }
+    const label1 = richText('Rich label')
+    expect(render([richLabel, url], [{ label: label1, url: '/a' }])).toBe('Rich label')
+    expect(render([richLabel, reference], [{ label: label1, reference: 2 }])).toBe('Rich label')
+    expect(render([{ ...label, hasMany: true }, url], [{ label: ['One', 'Two'], url: '/a' }])).toBe('One\n\nTwo')
+    expect(render([label, url, { name: 'appearance', type: 'textarea' }], [{ label: 'Card', url: '/card', appearance: 'Looks calm.' }])).toBe('Card\n\nLooks calm.')
+    expect(render([{ name: 'label', type: 'select' }, url], [{ label: 'docs', url: '/docs' }])).toBe('')
+  })
+
+  it('loses no text when a row or a group gives no link', () => {
+    expect(render([label, url], [{ label: 'Docs', url: 'docs.example.com/start' }, { label: '', url: 'see a.b' }]))
+      .toBe('Docs\n\ndocs.example.com/start\n\nsee a.b')
+    const group = [{ name: 'cta', type: 'group', fields: [label, url] }]
+    expect(render(group, [{ cta: { label: 'Docs', url: 'docs.example.com/start' } }])).toBe('Docs\n\ndocs.example.com/start')
+    const richGroup = [{ name: 'cta', type: 'group', fields: [{ name: 'label', type: 'richText' }, url] }]
+    expect(render(richGroup, [{ cta: { label: richText('Rich label'), url: '/a' } }])).toBe('Rich label')
+  })
+
+  it('takes the typed URL of a row whose own type select is not the switch of link()', () => {
+    expect(render([{ name: 'type', type: 'select' }, label, url], [{ type: 'github', label: 'Code', url: 'https://example.org/code' }]))
+      .toBe('[Code](https://example.org/code)')
   })
 
   it('leaves rows with more copy, and fields opted out, to the generic walk', () => {
