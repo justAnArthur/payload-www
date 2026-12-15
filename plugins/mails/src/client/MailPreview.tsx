@@ -55,7 +55,7 @@ export const MailPreview = () => {
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState<string>()
   const [device, setDevice] = useState<Device>('Phone')
-  const images = useImages(result?.html, `${config.routes.api}/${MAILS}/images`)
+  const images = useImages(result?.html, `${config.routes.api}/${MAILS}/images`, { delay: 750 })
   const dialog = useRef<HTMLDialogElement>(null)
 
   const url = `${config.routes.api}/${MAILS}/render`
@@ -89,6 +89,12 @@ export const MailPreview = () => {
 
   const problems = [...(result?.problems ?? []), ...images.problems]
 
+  const retry = images.problems.length > 0 && (
+    <Button buttonStyle="secondary" margin={false} onClick={images.retry} size="small">
+      Check the images again
+    </Button>
+  )
+
   const devices = (
     <div role="group" aria-label="Width of the preview" style={{ display: 'flex', gap: 8 }}>
       {(Object.keys(WIDTHS) as Device[]).map((name) => (
@@ -115,6 +121,7 @@ export const MailPreview = () => {
           {problems.map((problem) => <li key={problem}>{problem}</li>)}
         </ul>
       )}
+      {retry && <div>{retry}</div>}
       {result && result.open.length > 0 && (
         <p style={{ margin: 0, color: 'var(--theme-elevation-600)' }}>Filled for each contact: {result.open.join(', ')}</p>
       )}
@@ -127,7 +134,7 @@ export const MailPreview = () => {
             </Button>
           </div>
           <div style={{ border: '1px solid var(--theme-elevation-150)' }}>
-            <Frame device={device} height="60vh" html={images.shown ?? ''} />
+            <Frame device={device} height="60vh" html={images.shown} />
           </div>
           <dialog
             ref={dialog}
@@ -140,7 +147,7 @@ export const MailPreview = () => {
                 Close
               </Button>
             </div>
-            <Frame device={device} height="80vh" html={images.shown ?? ''} />
+            <Frame device={device} height="80vh" html={images.shown} />
           </dialog>
         </>
       )}

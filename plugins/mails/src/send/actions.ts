@@ -107,31 +107,37 @@ export const reviewMessage = async (
   return { status, kind, from, replyTo, to, subject, html, text, hash: problems.length === 0 ? hash : undefined, problems }
 }
 
+/** The mail as it would be approved now. Throws when it may not be, or is not the one with `hash`. */
+const prepareApproval = async (context: MailsContext, payload: Payload, message: MessageDoc, hash: unknown, now: Date) => {
+  assertStatus(message, ['draft'])
+  const parties = await partiesOrThrow(context, payload, message)
+  const prepared = await renderMessage(context, payload, parties, { test: false })
+  if (!('html' in prepared)) throw new MailBlockedError(prepared.problems)
+
+  const { kind, brandKey: brand } = prepared
+  const problems = [...(await checkRules(context, payload, parties, { kind, brand }, now)), ...prepared.problems]
+  if (problems.length > 0) throw new MailBlockedError(problems)
+  if (hash !== prepared.hash) throw new ConflictError('The mail changed since you saw it. Look at it again.')
+  return prepared
+}
+
 /**
  * Freezes the mail as it stands. `hash` is the one from the review the person saw; when the mail, the
  * contact or the values changed since, the approval is refused.
  */
-export const approveMessage = (
+export const approveMessage = async (
   context: MailsContext,
   payload: Payload,
   { id, hash, actor, now = new Date() }: { id: DocID; hash: unknown; actor: Actor; now?: Date }
-) =>
-  locked(payload, id, async (message) => {
-    assertStatus(message, ['draft'])
-    const parties = await partiesOrThrow(context, payload, message)
-    const prepared = await renderMessage(context, payload, parties, { test: false })
-    if (!('html' in prepared)) throw new MailBlockedError(prepared.problems)
+) => {
+  // before the lock: a slow image must not hold up the other mails of the sender. The same hash below means the
+  // same HTML, so also the same images
+  const { images } = await prepareApproval(context, payload, await loadMessage(payload, id), hash, now)
+  const unseen = await imageProblems(context, images)
+  if (unseen.length > 0) throw new MailBlockedError(unseen)
 
-    const { kind, brandKey, language, to, subject, html, text } = prepared
-    const problems = [
-      ...(await checkRules(context, payload, parties, { kind, brand: brandKey }, now)),
-      ...prepared.problems
-    ]
-    if (problems.length > 0) throw new MailBlockedError(problems)
-    if (hash !== prepared.hash) throw new ConflictError('The mail changed since you saw it. Look at it again.')
-    const unseen = await imageProblems(context, prepared.images)
-    if (unseen.length > 0) throw new MailBlockedError(unseen)
-
+  await locked(payload, id, async (message) => {
+    const { kind, brandKey, language, to, subject, html, text } = await prepareApproval(context, payload, message, hash, now)
     await writeState(payload, id, {
       status: 'approved',
       kind,
@@ -147,6 +153,7 @@ export const approveMessage = (
       error: null
     })
   })
+}
 
 const FROZEN = [
   'kind', 'brand', 'language', 'to', 'subject', 'html', 'text', 'approvedAt', 'approvedBy', 'approvedHash', 'error'

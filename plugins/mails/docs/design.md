@@ -77,7 +77,10 @@ An approval is for what was seen, images included. The browser of the approver i
 sends its cookies, so it shows images the recipient cannot open, and a strict policy blocks other hosts. So the
 server fetches each image signed out, the panel shows those bytes as `data:`, and the approval endpoint makes the
 same check itself. The server connects only to public addresses, checked on the very connection, and to its own
-origin, so a mail cannot be used to look into its network. An image can still change after the approval.
+origin, so a mail cannot be used to look into its network. The check runs before
+the sender's lock is taken, so a slow image does not hold up other mails. An image can still change after the
+approval. The stylesheet with a brand's web fonts is the one thing the browser loads itself; it comes from the
+config, not from a mail.
 
 ## Opt-out
 

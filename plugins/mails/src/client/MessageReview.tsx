@@ -54,7 +54,7 @@ export const MessageReview = () => {
   if (error) return <p role="alert">{error}</p>
   if (!review) return <p>Loading the mail…</p>
 
-  const problems = [...review.problems, ...(review.status === 'draft' ? images.problems : [])]
+  const problems = [...review.problems, ...images.problems]
   // an approval is for what was seen, the images included
   const approvable = Boolean(review.hash) && images.checked && images.problems.length === 0
 
@@ -89,10 +89,15 @@ export const MessageReview = () => {
 
       {problems.length > 0 && (
         <div style={{ ...box, background: 'var(--theme-warning-50)' }}>
-          <strong>It cannot be sent yet:</strong>
+          <strong>{review.status !== 'draft' && review.problems.length === 0 ? 'This does not show any more:' : 'It cannot be sent yet:'}</strong>
           <ul style={{ margin: '8px 0 0' }}>
             {problems.map((problem) => <li key={problem}>{problem}</li>)}
           </ul>
+          {images.problems.length > 0 && (
+            <Button buttonStyle="secondary" onClick={images.retry} size="small">
+              Check the images again
+            </Button>
+          )}
         </div>
       )}
 
@@ -120,7 +125,7 @@ export const MessageReview = () => {
             <div>Subject: <strong>{review.subject}</strong></div>
           </div>
           {/* no scripts and no access to the admin, whatever the mail contains */}
-          <iframe sandbox="" srcDoc={images.shown ?? ''} title="Mail" style={{ ...box, padding: 0, width: '100%', height: 720 }} />
+          <iframe sandbox="" srcDoc={images.shown} title="Mail" style={{ ...box, padding: 0, width: '100%', height: 720 }} />
           <details>
             <summary>Text version</summary>
             <pre style={{ ...box, whiteSpace: 'pre-wrap' }}>{review.text}</pre>

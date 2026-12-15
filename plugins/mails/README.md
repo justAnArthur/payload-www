@@ -85,7 +85,8 @@ The certificate is always checked. Credentials may only be left out for a catche
 bulk-mail services (SES, Mailgun, SendGrid, Brevo and others) do not carry cold mail.
 
 To write your own transport, return `{ name, kinds, mailbox, send }` (type `MailTransport`).
-`mailbox` names the account it sends from, e.g. server and user, and is required when `kinds` has `cold`. Throw
+`mailbox` names the account it sends from, e.g. server and user, and is required when `kinds` has `cold`;
+`null` says that there is none, for a mail catcher on your machine. Throw
 `RecipientRejectedError` when the address does not exist, and the contact is marked as bounced.
 
 ## Using it
@@ -222,8 +223,9 @@ people than `access.edit` if somebody other than the writer should approve.
 - **Bounces that come back later** as a mail, and answers, are not read. Mark them by hand.
 - **Images** have to be PNG, JPEG or GIF, at most 3 MB, and open to everybody. For the preview and before an
   approval the server fetches each one without being signed in, as the recipient's mail program will, and the
-  panel shows those bytes. An image that needs a sign-in, does not load within 10 seconds or sits at a private
-  address blocks the approval, with the reason. Only `serverURL` itself may be at a private address.
+  panel shows those bytes. An image blocks the approval, with the reason, when it needs a sign-in, does not load
+  within 10 seconds, or sits at a private address or on a port other than 80 and 443. Only `serverURL` itself may
+  be at such a place. A mail can have 20 images.
 - The panel shows images as `data:`. A Content-Security-Policy for the admin has to allow `img-src data:`.
 
 ## Later

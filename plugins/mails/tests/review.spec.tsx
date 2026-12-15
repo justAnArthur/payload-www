@@ -27,10 +27,13 @@ let root: Root
 let loaded: string[]
 let showsData: boolean
 let answer: (value: object) => void
+/** The answer to every question after the first. */
+let later: object | undefined
 
 beforeEach(() => {
   loaded = []
   showsData = true
+  later = undefined
   vi.stubGlobal('Image', class {
     onload?: () => void
     onerror?: () => void
@@ -47,7 +50,7 @@ beforeEach(() => {
       return Response.json({ status: 'draft', hash: 'h', subject: 's', html: `<p>Hi</p><img src="${IMAGE}" alt="A chart">`, problems: [] })
     }
     expect([url, init?.body]).toEqual(['/cms-api/mails/images', JSON.stringify({ url: IMAGE })])
-    return Response.json(await images)
+    return Response.json(later ?? (await images))
   }))
   container = document.createElement('div')
   document.body.append(container)
@@ -86,11 +89,17 @@ it('waits for the images and says so, then shows the bytes the server got', asyn
 
 it('does not let an image be approved that the recipient cannot open', async () => {
   await open()
-  answer({ problem: `The image ${IMAGE} answers 403 to somebody who is not signed in.` })
+  answer({ problem: `The image ${IMAGE} answers 403 when it is asked for without a sign-in.` })
   await settle()
   expect(approve().disabled).toBe(true)
-  expect(container.textContent).toContain('answers 403 to somebody who is not signed in')
+  expect(container.textContent).toContain('answers 403 when it is asked for without a sign-in')
   expect(loaded).toEqual([])
+
+  // the image was made public in the meantime
+  later = { data: DATA }
+  await act(async () => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === 'Check the images again')!.click())
+  await settle()
+  expect(approve().disabled).toBe(false)
 })
 
 it('does not let an image be approved that the panel cannot show', async () => {

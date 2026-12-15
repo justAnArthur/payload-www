@@ -156,3 +156,13 @@ it('links the privacy page of the language', async () => {
   const languages = { ...brand, privacyUrl: { en: 'https://acme.example/privacy', sk: 'https://acme.example/sk/privacy' } }
   expect((await render({ brand: languages, language: 'sk' })).html).toContain('href="https://acme.example/sk/privacy"')
 })
+
+it('lists every image to check: the logo, a picked file and a link', async () => {
+  const logo = { url: 'https://acme.example/logo.png', alt: 'Acme', width: 100, height: 20 }
+  const blocks = [
+    { blockType: 'mailImage', media: 1, alt: 'x' },
+    { blockType: 'mailColumns', columns: [{ blocks: [{ blockType: 'mailImage', url: 'https://acme.example/b.png', alt: 'x' }] }] }
+  ]
+  const { images } = await render({ mail: { subject: 'x', blocks }, brand: { ...brand, logo }, mediaUrl: async () => 'https://cms.example.com/a.png' })
+  expect(images.sort()).toEqual(['https://acme.example/b.png', 'https://acme.example/logo.png', 'https://cms.example.com/a.png'])
+})

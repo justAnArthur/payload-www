@@ -9,6 +9,9 @@ import type { MailsContext } from '../options'
 const MAX_BYTES = 3 * 1024 * 1024
 const MAX_REDIRECTS = 3
 const TIMEOUT = 10_000
+/** For one approval; each image is up to `MAX_BYTES` in memory. */
+const MAX_IMAGES = 20
+const AT_ONCE = 4
 
 /** The address of an image as `data:`, or what is wrong with it, to be read after the address. */
 export type ImageResult = { data: string } | { problem: string }
@@ -17,6 +20,8 @@ class ImageProblem extends Error {}
 
 const PRIVATE_V4: [string, number][] = [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  // Azure's service for its own machines
+  ['168.63.129.16', 32],
   ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
   ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]
 ]
@@ -55,15 +60,23 @@ const open = (url: URL, ownOrigin: string, signal: AbortSignal) =>
     const own = url.origin === ownOrigin
     const literal = url.hostname.replace(/^\[|\]$/g, '')
     if (!own && isIP(literal) && !isPublicAddress(literal)) throw notPublic()
+    // `URL` leaves out the port that belongs to the protocol
+    if (!own && url.port && url.port !== '80' && url.port !== '443') throw new ImageProblem('is on a port other than 80 and 443')
+    if (url.username || url.password) throw new ImageProblem('has a user name or password in its address')
 
     const request = url.protocol === 'https:' ? requestHttps : requestHttp
     // a request of its own, with no cookie and no sign-in: what it gets is what the recipient gets
     request(url, {
       agent: false,
-      headers: { accept: 'image/png, image/jpeg, image/gif' },
+      // some hosts refuse a request that does not say what it comes from
+      headers: { accept: 'image/png, image/jpeg, image/gif', 'user-agent': 'Mozilla/5.0 (compatible; payload-plugin-mails)' },
       lookup: own ? undefined : publicLookup,
       signal
-    }, resolve).on('error', reject).end()
+    }, resolve)
+      .on('error', reject)
+      // e.g. after "101 Switching Protocols", which Node ends without an error
+      .on('close', () => reject(new ImageProblem('ended the connection without an answer')))
+      .end()
   })
 
 const follow = async (start: URL, ownOrigin: string, signal: AbortSignal): Promise<IncomingMessage> => {
@@ -74,9 +87,10 @@ const follow = async (start: URL, ownOrigin: string, signal: AbortSignal): Promi
     if (statusCode === 200) return response
     response.destroy()
     if (statusCode < 300 || statusCode > 399 || !location) {
-      throw new ImageProblem(`answers ${statusCode} to somebody who is not signed in`)
+      throw new ImageProblem(`answers ${statusCode} when it is asked for without a sign-in`)
     }
-    if (left === 0 || !URL.canParse(location, url.href)) throw new ImageProblem('redirects without an end')
+    if (!URL.canParse(location, url.href)) throw new ImageProblem('redirects to something that is not a link')
+    if (left === 0) throw new ImageProblem(`redirects more than ${MAX_REDIRECTS} times`)
     url = new URL(location, url)
   }
 }
@@ -106,21 +120,33 @@ export const readImage = async (src: string, ownOrigin: string, timeout = TIMEOU
       if (size > MAX_BYTES) throw new ImageProblem(`is larger than ${MAX_BYTES / 1024 / 1024} MB`)
       chunks.push(chunk)
     }
+    // without a length the end of the connection is the end of the image, also when the time limit ended it
+    signal.throwIfAborted()
     const bytes = Buffer.concat(chunks)
     const type = typeOf(bytes)
     return type ? { data: `data:${type};base64,${bytes.toString('base64')}` } : { problem: 'is not a PNG, JPEG or GIF' }
   } catch (error) {
     if (signal.aborted) return { problem: `did not load within ${timeout / 1000} seconds` }
     if (error instanceof ImageProblem) return { problem: error.message }
-    return { problem: `cannot be reached (${(error as NodeJS.ErrnoException).code ?? 'the connection broke'})` }
+    // not why: that would tell what listens on a server
+    return { problem: 'cannot be reached' }
   }
 }
 
 export const describeImage = (src: string, problem: string) => `The image ${src} ${problem}.`
 
-/** What is wrong with the images of a mail, for the approval. */
+/** What is wrong with the images of a mail, for the approval. It can take a while, so hold no lock meanwhile. */
 export const imageProblems = async ({ serverURL }: MailsContext, sources: string[]): Promise<string[]> => {
+  if (sources.length > MAX_IMAGES) return [`The mail has ${sources.length} images; at most ${MAX_IMAGES} can be checked.`]
   const { origin } = new URL(serverURL)
-  const results = await Promise.all(sources.map(async (src) => ({ src, result: await readImage(src, origin) })))
-  return results.flatMap(({ src, result }) => ('problem' in result ? [describeImage(src, result.problem)] : []))
+  const problems: string[] = []
+  const waiting = [...sources]
+  const work = async () => {
+    for (let src = waiting.shift(); src !== undefined; src = waiting.shift()) {
+      const result = await readImage(src, origin)
+      if ('problem' in result) problems.push(describeImage(src, result.problem))
+    }
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, work))
+  return problems
 }
