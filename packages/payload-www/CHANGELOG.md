@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Links made of a plain label and URL keep their URL in the Markdown pages and `llms-full.txt`.
+  Only a `link()` group printed as `[label](url)`, so an array of `{ label, url }` rows (buttons,
+  profiles) printed its labels and lost the addresses. An array row now prints as a link when it
+  holds nothing but a label, a URL or reference, and `link()`'s own switches; a row with any other
+  field, e.g. a card with a text, prints as before. A `{ label, url }` group without `link()`'s
+  `type` field, which also lost its URL, prints as a link too.
+
+## [3.2.1] - 2026-12-10
+
+### Fixed
+
 - A page without a slug in a locale is no longer treated as that locale's home page. On a site
   whose default locale is `sk`, every page written only in English (no `sk` slug) got `/` as its
   `sk` URL, so the sitemap listed `/` once per such page, their hreflang alternates and

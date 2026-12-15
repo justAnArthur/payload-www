@@ -22,8 +22,8 @@ export type FieldsToMarkdownArgs = {
   /** Resolves `blockReferences` slugs; pass the sanitized config's `blocks`. */
   blocks?: (Block | FlattenedBlock)[]
   /**
-   * Turns `link()` groups into `[label](url)`. Without it, or when it returns nothing, only the
-   * label is printed.
+   * Turns `link()` groups, and array rows of a label and a URL, into `[label](url)`. Without it,
+   * or when it returns nothing, only the label is printed.
    */
   resolveLink?: ResolveLink
 }
@@ -64,17 +64,21 @@ function hiddenByCondition(field: Field, data: Record<string, unknown>, ctx: Wal
   }
 }
 
+function isLeftOut(field: Field, data: Record<string, unknown>, ctx: WalkContext) {
+  const admin = field.admin as { hidden?: boolean; disabled?: boolean } | undefined
+  return ('hidden' in field && field.hidden)
+    || admin?.hidden || admin?.disabled
+    || ('name' in field && SKIPPED_NAMES.has(field.name))
+    || optedOut(field as { custom?: Record<string, unknown> })
+    || hiddenByCondition(field, data, ctx)
+}
+
 function walkFields(fields: Field[], data: unknown, args: FieldsToMarkdownArgs, ctx: WalkContext): string[] {
   if (!data || typeof data !== 'object') return []
   const record = data as Record<string, unknown>
 
   return fields.flatMap((field): string[] => {
-    if ('hidden' in field && field.hidden) return []
-    const admin = field.admin as { hidden?: boolean; disabled?: boolean } | undefined
-    if (admin?.hidden || admin?.disabled) return []
-    if ('name' in field && SKIPPED_NAMES.has(field.name)) return []
-    if (optedOut(field as { custom?: Record<string, unknown> })) return []
-    if (hiddenByCondition(field, record, ctx)) return []
+    if (isLeftOut(field, record, ctx)) return []
 
     switch (field.type) {
       case 'text':
@@ -106,7 +110,11 @@ function walkFields(fields: Field[], data: unknown, args: FieldsToMarkdownArgs, 
             : walkFields(tab.fields, record, args, ctx))
       case 'array': {
         const rows = record[field.name]
-        return Array.isArray(rows) ? rows.flatMap(row => walkFields(field.fields, row, args, ctx)) : []
+        return Array.isArray(rows)
+          ? rows.flatMap(row => isLinkRow(field.fields, row, ctx)
+            ? linkToMarkdown(row, args.resolveLink)
+            : walkFields(field.fields, row, args, ctx))
+          : []
       }
       case 'blocks': {
         const rows = record[field.name]
@@ -133,6 +141,20 @@ function isLinkGroup(field: Field): boolean {
   if (!('name' in field) || !field.name || field.type !== 'group') return false
   const names = new Set(flatNames(field.fields))
   return names.has('label') && (names.has('url') || names.has('reference'))
+}
+
+const LINK_FIELDS = new Set(['type', 'newTab', 'reference', 'url', 'label', 'appearance'])
+
+// an array row that is a link itself, `{ label, url }` or the fields of `link()` without their group.
+// A row with any other field (a card with a text) is copy that happens to have a target
+function isLinkRow(fields: Field[], row: unknown, ctx: WalkContext): boolean {
+  if (!row || typeof row !== 'object') return false
+  const shown = (list: Field[]): Field[] => list
+    .filter(field => !isLeftOut(field, row as Record<string, unknown>, ctx))
+    .flatMap(field => field.type === 'row' || field.type === 'collapsible' ? shown(field.fields) : [field])
+  const names = new Set(shown(fields).map(field => 'name' in field ? field.name : undefined))
+  return names.has('label') && (names.has('url') || names.has('reference'))
+    && [...names].every(name => name !== undefined && LINK_FIELDS.has(name))
 }
 
 function flatNames(fields: Field[]): string[] {

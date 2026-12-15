@@ -109,6 +109,50 @@ describe('link groups', () => {
   })
 })
 
+describe('array rows of a label and a URL', () => {
+  const resolveLink = createLinkResolver({ siteUrl, locale: 'en', routing: routing as never, pathPrefixes: {} })
+  const render = (rowFields: unknown[], rows: unknown[]) => fieldsToMarkdown({
+    fields: [{ name: 'links', type: 'array', fields: rowFields }] as unknown as Field[],
+    data: { links: rows }, richTextToMarkdown, resolveLink
+  })
+  const label = { name: 'label', type: 'text' }
+  const url = { name: 'url', type: 'text' }
+
+  it('prints each row as a link, through layout rows and the id payload adds', () => {
+    const fields = [{ type: 'row', fields: [label, url] }, { name: 'id', type: 'text', admin: { hidden: true } }]
+    expect(render(fields, [
+      { id: 'a', label: 'Profile', url: 'https://example.org/me' },
+      { id: 'b', label: 'Write to us', url: 'mailto:hello@example.com' },
+      { id: 'c', label: 'Pricing', url: '/pricing' }
+    ])).toBe(`[Profile](https://example.org/me)\n\n[Write to us](mailto:hello@example.com)\n\n[Pricing](${siteUrl}/pricing)`)
+  })
+
+  it('prints rows that hold the fields of link() directly', () => {
+    expect(render(linkField.fields, [
+      { type: 'custom', label: 'Demo', url: '/demo' },
+      { type: 'reference', label: 'About us', url: '/stale', reference: { relationTo: 'pages', value: { id: 2, slug: 'about' } } }
+    ])).toBe(`[Demo](${siteUrl}/demo)\n\n[About us](${siteUrl}/about)`)
+  })
+
+  it('prints the label alone when the URL is empty or means nothing off the page', () => {
+    expect(render([label, url], [{ label: 'Soon', url: '' }, { label: 'Jump down', url: '#pricing' }])).toBe('Soon\n\nJump down')
+  })
+
+  it('leaves rows with more copy, and fields opted out, to the generic walk', () => {
+    expect(render([label, url, { name: 'text', type: 'textarea' }], [{ label: 'Card', url: '/card', text: 'Copy.' }])).toBe('Card\n\nCopy.')
+    const hiddenUrl = { ...url, custom: { '@justanarthur/payload-www': { markdown: false } } }
+    expect(render([label, hiddenUrl], [{ label: 'Card', url: '/card' }])).toBe('Card')
+  })
+})
+
+describe('a group of a label and a URL', () => {
+  it('prints as a link without the type field of link()', () => {
+    const resolveLink = createLinkResolver({ siteUrl, locale: 'en', routing: routing as never, pathPrefixes: {} })
+    const fields = [{ name: 'cta', type: 'group', fields: [{ name: 'label', type: 'text' }, { name: 'url', type: 'text' }] }] as unknown as Field[]
+    expect(fieldsToMarkdown({ fields, data: { cta: { label: 'Demo', url: '/demo' } }, richTextToMarkdown, resolveLink })).toBe(`[Demo](${siteUrl}/demo)`)
+  })
+})
+
 describe('markdown: false', () => {
   it('leaves out marked fields and blocks', () => {
     const fields = [{
