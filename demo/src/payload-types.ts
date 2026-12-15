@@ -796,6 +796,7 @@ export interface MailMessage {
   brand?: string | null;
   to?: string | null;
   subject?: string | null;
+  approvedHash?: string | null;
   providerId?: string | null;
   html?: string | null;
   text?: string | null;
@@ -848,7 +849,7 @@ export interface MailSuppression {
  */
 export interface MailLock {
   id: number;
-  sender: string;
+  key: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -1711,6 +1712,7 @@ export interface MailMessagesSelect<T extends boolean = true> {
   brand?: T;
   to?: T;
   subject?: T;
+  approvedHash?: T;
   providerId?: T;
   html?: T;
   text?: T;
@@ -1752,7 +1754,7 @@ export interface MailSuppressionsSelect<T extends boolean = true> {
  * via the `definition` "mail-locks_select".
  */
 export interface MailLocksSelect<T extends boolean = true> {
-  sender?: T;
+  key?: T;
   updatedAt?: T;
   createdAt?: T;
 }
