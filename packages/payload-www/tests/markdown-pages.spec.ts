@@ -150,6 +150,12 @@ describe('array rows of a label and a URL', () => {
     expect(render([{ name: 'label', type: 'select' }, url], [{ label: 'docs', url: '/docs' }])).toBe('')
   })
 
+  it('counts copy inside tabs and unnamed groups as another field of the row', () => {
+    const note = { name: 'note', type: 'textarea' }
+    for (const wrapper of [{ type: 'tabs', tabs: [{ label: 'More', fields: [note] }] }, { type: 'group', fields: [note] }])
+      expect.soft(render([label, url, wrapper], [{ label: 'Card', url: '/card', note: 'Copy.' }]), wrapper.type).toBe('Card\n\nCopy.')
+  })
+
   it('loses no text when a row or a group gives no link', () => {
     expect(render([label, url], [{ label: 'Docs', url: 'docs.example.com/start' }, { label: '', url: 'see a.b' }]))
       .toBe('Docs\n\ndocs.example.com/start\n\nsee a.b')
@@ -176,6 +182,38 @@ describe('a group of a label and a URL', () => {
     const resolveLink = createLinkResolver({ siteUrl, locale: 'en', routing: routing as never, pathPrefixes: {} })
     const fields = [{ name: 'cta', type: 'group', fields: [{ name: 'label', type: 'text' }, { name: 'url', type: 'text' }] }] as unknown as Field[]
     expect(fieldsToMarkdown({ fields, data: { cta: { label: 'Demo', url: '/demo' } }, richTextToMarkdown, resolveLink })).toBe(`[Demo](${siteUrl}/demo)`)
+  })
+})
+
+describe('links with fields the host leaves out', () => {
+  const resolveLink = createLinkResolver({ siteUrl, locale: 'en', routing: routing as never, pathPrefixes: {} })
+  const text = (name: string, extra = {}) => ({ name, type: 'text', ...extra })
+  const optedOut = { custom: { '@justanarthur/payload-www': { markdown: false } } }
+  const type = { name: 'type', type: 'radio' }
+  const reference = { name: 'reference', type: 'relationship' }
+  const value = { label: 'A', url: 'https://a.b' }
+  const custom = { ...value, type: 'custom' }
+  const about = { relationTo: 'pages', value: { id: 2, slug: 'about' } }
+
+  const cases: [string, unknown[], Doc, string][] = [
+    ['a url with markdown: false', [text('label'), text('url', optedOut)], value, 'A'],
+    ['a url with admin.hidden', [text('label'), text('url', { admin: { hidden: true } })], value, 'A'],
+    ['a url hidden by its condition', [text('label'), text('url', { admin: { condition: () => false } })], value, 'A'],
+    ['a label with markdown: false', [text('label', optedOut), text('url')], value, ''],
+    ['a url with markdown: false next to a type and a reference', [type, reference, text('url', optedOut), text('label')], custom, 'A'],
+    ['a reference with markdown: false', [type, { ...reference, ...optedOut }, text('url'), text('label')], { label: 'A', type: 'reference', reference: about }, 'A']
+  ]
+  it.each(cases)('keeps %s out, in a group and in an array row', (_, fields, link, expected) => {
+    const group = [{ name: 'cta', type: 'group', fields }] as unknown as Field[]
+    const rows = [{ name: 'links', type: 'array', fields }] as unknown as Field[]
+    expect.soft(fieldsToMarkdown({ fields: group, data: { cta: link }, richTextToMarkdown, resolveLink }), 'group').toBe(expected)
+    expect.soft(fieldsToMarkdown({ fields: rows, data: { links: [link] }, richTextToMarkdown, resolveLink }), 'row').toBe(expected)
+  })
+
+  it('uses the typed URL when there is a reference field but no type and no document', () => {
+    const fields = [{ name: 'links', type: 'array', fields: [reference, text('url'), text('label')] }] as unknown as Field[]
+    const data = { links: [{ ...value, reference: null }, { label: 'About', url: '', reference: about }] }
+    expect(fieldsToMarkdown({ fields, data, richTextToMarkdown, resolveLink })).toBe(`[A](https://a.b)\n\n[About](${siteUrl}/about)`)
   })
 })
 
