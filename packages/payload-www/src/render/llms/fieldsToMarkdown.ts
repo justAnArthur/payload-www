@@ -161,6 +161,7 @@ const LINK_FIELDS: Record<string, (field: Field) => boolean> = {
 // without their group. A row with any other field, e.g. a card with a text, is copy that happens to
 // have a target, so it has none
 function linkFieldsOfRow(shown: Field[], row: unknown): Field[] {
+  if (shown.length === 0 || !row || typeof row !== 'object') return []
   if (!shown.every(field => Object.hasOwn(LINK_FIELDS, nameOf(field)) && LINK_FIELDS[nameOf(field)](field))) return []
   // in a row that can't point at a document, a `type` such as `github` is the host's own
   const ownType = !shown.some(field => nameOf(field) === 'reference') && (row as { type?: unknown }).type !== 'reference'

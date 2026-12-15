@@ -150,6 +150,16 @@ describe('array rows of a label and a URL', () => {
     expect(render([{ name: 'label', type: 'select' }, url], [{ label: 'docs', url: '/docs' }])).toBe('')
   })
 
+  it('prints nothing for an empty row, in any array', () => {
+    const normal = { label: 'A', url: 'https://a.b', text: 'Copy.' }
+    for (const empty of [null, undefined]) {
+      expect.soft(() => render([label, url], [empty, normal]), `link rows, ${empty}`).not.toThrow()
+      expect.soft(() => render([{ name: 'text', type: 'text' }], [empty, normal]), `text rows, ${empty}`).not.toThrow()
+    }
+    expect(render([label, url], [null, normal, undefined])).toBe('[A](https://a.b)')
+    expect(render([{ name: 'text', type: 'text' }], [null, normal, undefined])).toBe('Copy.')
+  })
+
   it('counts copy inside tabs and unnamed groups as another field of the row', () => {
     const note = { name: 'note', type: 'textarea' }
     for (const wrapper of [{ type: 'tabs', tabs: [{ label: 'More', fields: [note] }] }, { type: 'group', fields: [note] }])
