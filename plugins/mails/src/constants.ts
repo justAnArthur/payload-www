@@ -8,3 +8,8 @@ export const SUPPRESSIONS = 'mail-suppressions'
 export const LOCKS = 'mail-locks'
 
 export const SEND_DUE_TASK = 'sendDueMails'
+
+/** In one mail, the logo included. Each one is fetched before an approval. */
+export const MAX_IMAGES = 20
+/** How many of them are fetched at one time. */
+export const IMAGES_AT_ONCE = 4

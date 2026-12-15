@@ -166,3 +166,9 @@ it('lists every image to check: the logo, a picked file and a link', async () =>
   const { images } = await render({ mail: { subject: 'x', blocks }, brand: { ...brand, logo }, mediaUrl: async () => 'https://cms.example.com/a.png' })
   expect(images.sort()).toEqual(['https://acme.example/b.png', 'https://acme.example/logo.png', 'https://cms.example.com/a.png'])
 })
+
+it('says in the preview already that a mail has too many images', async () => {
+  const blocks = Array.from({ length: 21 }, (_, index) => ({ blockType: 'mailImage', url: `https://acme.example/${index}.png`, alt: 'x' }))
+  expect((await render({ mail: { subject: 'x', blocks } })).problems).toEqual(['The mail has 21 images with the logo; at most 20 are allowed.'])
+  expect((await render({ mail: { subject: 'x', blocks: blocks.slice(1) } })).problems).toEqual([])
+})

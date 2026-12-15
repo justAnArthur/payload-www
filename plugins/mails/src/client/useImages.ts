@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { IMAGES_AT_ONCE, MAX_IMAGES } from '../constants'
 import { readError } from './readError'
 
 type Answer = { data: string } | { problem: string }
@@ -14,6 +15,22 @@ const showsHere = (data: string) =>
     image.onerror = () => resolve(false)
     image.src = data
   })
+
+let running = 0
+const waiting: (() => void)[] = []
+
+/** Runs a few questions at a time, so that a mail full of images does not hold up the rest of the panel. */
+const inTurn = async <T,>(action: () => Promise<T>): Promise<T> => {
+  if (running < IMAGES_AT_ONCE) running++
+  else await new Promise<void>((resolve) => waiting.push(resolve))
+  try {
+    return await action()
+  } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else running--
+  }
+}
 
 const ask = async (endpoint: string, url: string, signal: AbortSignal): Promise<Answer> => {
   try {
@@ -36,9 +53,11 @@ const ask = async (endpoint: string, url: string, signal: AbortSignal): Promise<
 // a parsed document loads nothing by itself
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 
-/** The addresses to check. A placeholder has no image yet. */
+/** The addresses to check. A placeholder has no image yet; a mail with more images than allowed is reported as such. */
 const sourcesOf = (html: string) =>
-  new Set([...parse(html).querySelectorAll(IMAGES)].map((image) => image.getAttribute('src')!).filter((src) => !src.includes('{{')))
+  new Set([...new Set([...parse(html).querySelectorAll(IMAGES)].map((image) => image.getAttribute('src')!))]
+    .filter((src) => !src.includes('{{'))
+    .slice(0, MAX_IMAGES))
 
 /**
  * The mail with its images in it, as the server got them without being signed in. The browser itself never asks for
@@ -71,8 +90,8 @@ export const useImages = (html: string | undefined, endpoint: string, { delay = 
       const controller = new AbortController()
       const { signal } = controller
       const timer = setTimeout(async () => {
-        const answer = await ask(endpoint, src, signal)
-        if (!signal.aborted) setAnswers((all) => new Map(all).set(src, answer))
+        const answer = await inTurn(async () => (signal.aborted ? undefined : ask(endpoint, src, signal)))
+        if (answer && !signal.aborted) setAnswers((all) => new Map(all).set(src, answer))
       }, delay)
       asked.current.set(src, () => {
         clearTimeout(timer)

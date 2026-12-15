@@ -3,20 +3,23 @@ import { type IncomingMessage, request as requestHttp } from 'node:http'
 import { request as requestHttps } from 'node:https'
 import { BlockList, isIP, type LookupFunction } from 'node:net'
 
+import { IMAGES_AT_ONCE, MAX_IMAGES } from '../constants'
 import type { MailsContext } from '../options'
 
 /** As `data:` it stays below what serverless hosts let through in one answer (4.5 MB). */
 const MAX_BYTES = 3 * 1024 * 1024
 const MAX_REDIRECTS = 3
 const TIMEOUT = 10_000
-/** For one approval; each image is up to `MAX_BYTES` in memory. */
-const MAX_IMAGES = 20
-const AT_ONCE = 4
+/** For all images of an approval, so that it ends before a proxy or a serverless host ends it. */
+const APPROVAL_TIMEOUT = 30_000
 
 /** The address of an image as `data:`, or what is wrong with it, to be read after the address. */
 export type ImageResult = { data: string } | { problem: string }
 
 class ImageProblem extends Error {}
+
+/** An answer, and the fault of its connection, which Node does not always report on the answer itself. */
+type Answer = { response: IncomingMessage; fault: () => Error | undefined }
 
 const PRIVATE_V4: [string, number][] = [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
@@ -54,7 +57,7 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
 }
 
 const open = (url: URL, ownOrigin: string, signal: AbortSignal) =>
-  new Promise<IncomingMessage>((resolve, reject) => {
+  new Promise<Answer>((resolve, reject) => {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new ImageProblem('is not a web address')
     // the host's own pages may be on this machine, or behind a name that only resolves inside
     const own = url.origin === ownOrigin
@@ -64,6 +67,7 @@ const open = (url: URL, ownOrigin: string, signal: AbortSignal) =>
     if (!own && url.port && url.port !== '80' && url.port !== '443') throw new ImageProblem('is on a port other than 80 and 443')
     if (url.username || url.password) throw new ImageProblem('has a user name or password in its address')
 
+    let broken: Error | undefined
     const request = url.protocol === 'https:' ? requestHttps : requestHttp
     // a request of its own, with no cookie and no sign-in: what it gets is what the recipient gets
     request(url, {
@@ -72,26 +76,36 @@ const open = (url: URL, ownOrigin: string, signal: AbortSignal) =>
       headers: { accept: 'image/png, image/jpeg, image/gif', 'user-agent': 'Mozilla/5.0 (compatible; payload-plugin-mails)' },
       lookup: own ? undefined : publicLookup,
       signal
-    }, resolve)
-      .on('error', reject)
+    }, (response) => resolve({ response, fault: () => broken }))
+      .on('error', (error) => {
+        broken = error
+        reject(error)
+      })
       // e.g. after "101 Switching Protocols", which Node ends without an error
       .on('close', () => reject(new ImageProblem('ended the connection without an answer')))
       .end()
   })
 
-const follow = async (start: URL, ownOrigin: string, signal: AbortSignal): Promise<IncomingMessage> => {
+const follow = async (start: URL, ownOrigin: string, signal: AbortSignal): Promise<Answer> => {
   let url = start
   for (let left = MAX_REDIRECTS; ; left--) {
-    const response = await open(url, ownOrigin, signal)
-    const { statusCode = 0, headers: { location } } = response
-    if (statusCode === 200) return response
-    response.destroy()
-    if (statusCode < 300 || statusCode > 399 || !location) {
-      throw new ImageProblem(`answers ${statusCode} when it is asked for without a sign-in`)
+    try {
+      const answer = await open(url, ownOrigin, signal)
+      const { statusCode = 0, headers: { location } } = answer.response
+      if (statusCode === 200) return answer
+      answer.response.destroy()
+      if (statusCode === 401 || statusCode === 403) {
+        throw new ImageProblem(`answers ${statusCode} when it is asked for without a sign-in`)
+      }
+      if (statusCode < 300 || statusCode > 399 || !location) throw new ImageProblem(`answers ${statusCode}`)
+      if (!URL.canParse(location, url.href)) throw new ImageProblem('redirects to something that is not a link')
+      if (left === 0) throw new ImageProblem(`redirects more than ${MAX_REDIRECTS} times`)
+      url = new URL(location, url)
+    } catch (error) {
+      // the problem is of another address than the one in the mail
+      if (error instanceof ImageProblem && url !== start && !error.message.startsWith('redirects')) throw new ImageProblem(`redirects to an address that ${error.message}`)
+      throw error
     }
-    if (!URL.canParse(location, url.href)) throw new ImageProblem('redirects to something that is not a link')
-    if (left === 0) throw new ImageProblem(`redirects more than ${MAX_REDIRECTS} times`)
-    url = new URL(location, url)
   }
 }
 
@@ -107,11 +121,16 @@ const typeOf = (bytes: Buffer) => {
  * Fetches an image as the recipient's mail program will: signed out, from the internet. Only the host's own origin
  * may be at a private address, so that a mail cannot be used to look into the network of the server.
  */
-export const readImage = async (src: string, ownOrigin: string, timeout = TIMEOUT): Promise<ImageResult> => {
+export const readImage = async (
+  src: string,
+  ownOrigin: string,
+  { timeout = TIMEOUT, signal: outer }: { timeout?: number; signal?: AbortSignal } = {}
+): Promise<ImageResult> => {
   if (!URL.canParse(src)) return { problem: 'is not a full link' }
-  const signal = AbortSignal.timeout(timeout)
+  const limit = AbortSignal.timeout(timeout)
+  const signal = outer ? AbortSignal.any([limit, outer]) : limit
   try {
-    const response = await follow(new URL(src), ownOrigin, signal)
+    const { response, fault } = await follow(new URL(src), ownOrigin, signal)
     const chunks: Buffer[] = []
     let size = 0
     for await (const chunk of response as AsyncIterable<Buffer>) {
@@ -120,14 +139,16 @@ export const readImage = async (src: string, ownOrigin: string, timeout = TIMEOU
       if (size > MAX_BYTES) throw new ImageProblem(`is larger than ${MAX_BYTES / 1024 / 1024} MB`)
       chunks.push(chunk)
     }
-    // without a length the end of the connection is the end of the image, also when the time limit ended it
-    signal.throwIfAborted()
+    // without a length the end of the connection is the end of the image, also when the time limit or a fault ended it
+    const broken = fault()
+    if (broken) throw broken
     const bytes = Buffer.concat(chunks)
     const type = typeOf(bytes)
     return type ? { data: `data:${type};base64,${bytes.toString('base64')}` } : { problem: 'is not a PNG, JPEG or GIF' }
   } catch (error) {
-    if (signal.aborted) return { problem: `did not load within ${timeout / 1000} seconds` }
+    if (limit.aborted) return { problem: `did not load within ${timeout / 1000} seconds` }
     if (error instanceof ImageProblem) return { problem: error.message }
+    if (signal.aborted) return { problem: 'was not checked in time' }
     // not why: that would tell what listens on a server
     return { problem: 'cannot be reached' }
   }
@@ -137,16 +158,18 @@ export const describeImage = (src: string, problem: string) => `The image ${src}
 
 /** What is wrong with the images of a mail, for the approval. It can take a while, so hold no lock meanwhile. */
 export const imageProblems = async ({ serverURL }: MailsContext, sources: string[]): Promise<string[]> => {
-  if (sources.length > MAX_IMAGES) return [`The mail has ${sources.length} images; at most ${MAX_IMAGES} can be checked.`]
+  // rendering reports it already; this keeps the work within limits whoever calls
+  if (sources.length > MAX_IMAGES) return [`The mail has ${sources.length} images; at most ${MAX_IMAGES} are allowed.`]
+  const signal = AbortSignal.timeout(APPROVAL_TIMEOUT)
   const { origin } = new URL(serverURL)
   const problems: string[] = []
   const waiting = [...sources]
   const work = async () => {
     for (let src = waiting.shift(); src !== undefined; src = waiting.shift()) {
-      const result = await readImage(src, origin)
+      const result = await readImage(src, origin, { signal })
       if ('problem' in result) problems.push(describeImage(src, result.problem))
     }
   }
-  await Promise.all(Array.from({ length: AT_ONCE }, work))
+  await Promise.all(Array.from({ length: IMAGES_AT_ONCE }, work))
   return problems
 }

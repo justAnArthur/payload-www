@@ -1,6 +1,7 @@
 import { render } from '@react-email/render'
 import { Fragment, type ReactNode } from 'react'
 
+import { MAX_IMAGES } from '../constants'
 import type { Brand, DocID, FindingRow, KeyValueRow, Labels, MailKind, Sender } from '../types'
 import { createInterpolator, type Interpolator, type Scope } from '../variables'
 import { createTheme, Panels, Table, type Theme } from './primitives'
@@ -404,6 +405,10 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
       ]
     }
   })
+
+  if (images.size > MAX_IMAGES) {
+    interpolate.problems.push(`The mail has ${images.size} images with the logo; at most ${MAX_IMAGES} are allowed.`)
+  }
 
   return { subject, html, text, problems: [...new Set(interpolate.problems)], open: interpolate.open, images: [...images] }
 }

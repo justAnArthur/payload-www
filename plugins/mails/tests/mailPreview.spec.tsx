@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -39,7 +39,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (endpoint: string, { body, signal }: { body: string; signal: AbortSignal }) => {
     if (endpoint === '/cms-api/mails/render') {
       const { subject, image } = JSON.parse(body).data
-      return Response.json({ html: `<p>${subject}</p><img src="${image}" alt="x">`, problems: [], open: [] })
+      const images = image.split(' ').map((src: string) => `<img src="${src}" alt="x">`).join('')
+      return Response.json({ html: `<p>${subject}</p>${images}`, problems: [], open: [] })
     }
     return Response.json(await new Promise<object>((answer) => asked.push({ url: JSON.parse(body).url, signal, answer })))
   }))
@@ -48,6 +49,10 @@ beforeEach(() => {
   root = createRoot(container)
 })
 afterEach(async () => {
+  // answers what is still open, since the turns are shared by the whole panel
+  for (const { answer } of asked) answer({ problem: 'late' })
+  await pass(10)
+  for (const { answer } of asked) answer({ problem: 'late' })
   await act(async () => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
@@ -92,4 +97,52 @@ it('does not ask for an address that is being typed, and takes back what is not 
   await pass(800)
   expect(asked).toHaveLength(1)
   expect(asked[0].signal.aborted).toBe(true)
+})
+
+it('ignores an answer that was taken back, and asks again only for what failed', async () => {
+  const [a, b] = ['https://images.example/a.png', 'https://images.example/b.png']
+  await type('x', a)
+  await pass(800)
+  await type('x', b)
+  await pass(800)
+  await act(async () => asked[0].answer({ problem: 'The image a is late.' }))
+  await act(async () => asked[1].answer({ problem: 'The image b answers 404.' }))
+  await pass(10)
+  expect(container.textContent).toContain('The image b answers 404.')
+  await type('x', `${a} ${b}`)
+  expect(container.textContent).not.toContain('The image a is late.')
+  await pass(800)
+  await act(async () => asked[2].answer({ data: DATA }))
+
+  const retry = [...container.querySelectorAll('button')].find(({ textContent }) => textContent === 'Check the images again')!
+  await act(async () => retry.click())
+  await pass(800)
+  expect(asked.map(({ url }) => url)).toEqual([a, b, a, b])
+})
+
+it('asks for a few images at a time, for each once in strict mode, and for none after it closed', async () => {
+  fields = { subject: { value: 'x' }, image: { value: Array.from({ length: 25 }, (_, index) => `https://images.example/${index}.png`).join(' ') } }
+  await act(async () => root.render(<StrictMode><MailPreview /></StrictMode>))
+  await pass(300)
+  await pass(800)
+  expect(asked).toHaveLength(4)
+  await act(async () => asked[0].answer({ data: DATA }))
+  await pass(10)
+  expect(asked).toHaveLength(5)
+  await act(async () => root.render(<p>Closed</p>))
+  expect(asked.slice(1).every(({ signal }) => signal.aborted)).toBe(true)
+  await act(async () => asked[1].answer({ data: DATA }))
+  await pass(1000)
+  expect(new Set(asked.map(({ url }) => url)).size).toBe(5)
+  expect(asked).toHaveLength(5)
+})
+
+it('does not ask for more images than a mail may have', async () => {
+  await type('x', Array.from({ length: 25 }, (_, index) => `https://images.example/${index}.png`).join(' '))
+  await pass(800)
+  for (let index = 0; index < asked.length; index++) {
+    await act(async () => asked[index].answer({ data: DATA }))
+    await pass(10)
+  }
+  expect(asked).toHaveLength(20)
 })

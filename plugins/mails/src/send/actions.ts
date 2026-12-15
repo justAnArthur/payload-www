@@ -128,16 +128,18 @@ const prepareApproval = async (context: MailsContext, payload: Payload, message:
 export const approveMessage = async (
   context: MailsContext,
   payload: Payload,
-  { id, hash, actor, now = new Date() }: { id: DocID; hash: unknown; actor: Actor; now?: Date }
+  { id, hash, actor, now }: { id: DocID; hash: unknown; actor: Actor; now?: Date }
 ) => {
   // before the lock: a slow image must not hold up the other mails of the sender. The same hash below means the
   // same HTML, so also the same images
-  const { images } = await prepareApproval(context, payload, await loadMessage(payload, id), hash, now)
+  const { images } = await prepareApproval(context, payload, await loadMessage(payload, id), hash, now ?? new Date())
   const unseen = await imageProblems(context, images)
   if (unseen.length > 0) throw new MailBlockedError(unseen)
 
   await locked(payload, id, async (message) => {
-    const { kind, brandKey, language, to, subject, html, text } = await prepareApproval(context, payload, message, hash, now)
+    // not the time of the request: the images may have taken a while
+    const at = now ?? new Date()
+    const { kind, brandKey, language, to, subject, html, text } = await prepareApproval(context, payload, message, hash, at)
     await writeState(payload, id, {
       status: 'approved',
       kind,
@@ -147,7 +149,7 @@ export const approveMessage = async (
       subject,
       html,
       text,
-      approvedAt: now.toISOString(),
+      approvedAt: at.toISOString(),
       approvedBy: actor?.email,
       approvedHash: hash,
       error: null

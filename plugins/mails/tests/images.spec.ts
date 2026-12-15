@@ -53,6 +53,8 @@ beforeAll(async () => {
     if (path === '/moved.png') return response.writeHead(302, { location: '/public.png' }).end()
     if (path === '/nowhere.png') return response.writeHead(302, { location: 'http://[' }).end()
     if (path === '/as-bob.png') return response.writeHead(302, { location: `http://bob:pw@${headers.host}/public.png` }).end()
+    if (path === '/gone.png') return response.writeHead(404).end()
+    if (path === '/moved-gone.png') return response.writeHead(302, { location: '/gone.png' }).end()
     if (path === '/around.png') return response.writeHead(302, { location: '/around.png' }).end()
     if (path === '/inside.png') return response.writeHead(302, { location: `${elsewhere}/secret.png` }).end()
     response.writeHead(200).end(PNG)
@@ -75,7 +77,7 @@ beforeEach(() => {
 })
 
 describe('an image is read as the recipient gets it', () => {
-  const read = (path: string, timeout?: number) => readImage(`${origin}${path}`, origin, timeout)
+  const read = (path: string, timeout?: number) => readImage(`${origin}${path}`, origin, { timeout })
 
   it('without a cookie or a sign-in, also after a redirect', async () => {
     for (const path of ['/public.png', '/moved.png']) {
@@ -94,7 +96,9 @@ describe('an image is read as the recipient gets it', () => {
     ['/large.png', 'is larger than 3 MB'],
     ['/around.png', 'redirects more than 3 times'],
     ['/nowhere.png', 'redirects to something that is not a link'],
-    ['/as-bob.png', 'has a user name or password in its address']
+    ['/gone.png', 'answers 404'],
+    ['/moved-gone.png', 'redirects to an address that answers 404'],
+    ['/as-bob.png', 'redirects to an address that has a user name or password in its address']
   ])('%s %s', async (path, problem) => expect(await read(path)).toEqual({ problem }))
 
   it('says so when the server does not answer', async () => {
@@ -113,10 +117,33 @@ describe('an image is read as the recipient gets it', () => {
     })
     const address = await listen(raw)
     try {
-      expect(await readImage(`${address}/a.png`, address, 300)).toEqual({ problem })
+      expect(await readImage(`${address}/a.png`, address, { timeout: 300 })).toEqual({ problem })
     } finally {
       raw.close()
     }
+  })
+
+  it('says so when the connection breaks in the middle', async () => {
+    const raw = createRawServer((socket) => {
+      socket.on('error', () => undefined)
+      socket.once('data', () => {
+        socket.write(Buffer.concat([Buffer.from('HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n'), PNG.subarray(0, 30)]))
+        setTimeout(() => socket.resetAndDestroy(), 30)
+      })
+    })
+    const address = await listen(raw)
+    expect(await readImage(`${address}/a.png`, address)).toEqual({ problem: 'cannot be reached' })
+    raw.close()
+    // the same words as for a port where nothing listens: they do not tell what is there
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(await readImage(`${address}/a.png`, address)).toEqual({ problem: 'cannot be reached' })
+  })
+
+  it('no longer when nobody waits for it', async () => {
+    const stop = new AbortController()
+    hanging = () => stop.abort()
+    expect(await readImage(`${origin}/hangs.png`, origin, { signal: stop.signal })).toEqual({ problem: 'was not checked in time' })
+    hanging = undefined
   })
 
   it('a few at a time, and not without end', async () => {
@@ -128,13 +155,14 @@ describe('an image is read as the recipient gets it', () => {
     expect(await imageProblems(context, many(20))).toEqual([])
     expect(asked).toHaveLength(20)
     expect(most).toBe(4)
-    expect(await imageProblems(context, many(21))).toEqual(['The mail has 21 images; at most 20 can be checked.'])
+    expect(await imageProblems(context, many(21))).toEqual(['The mail has 21 images; at most 20 are allowed.'])
     expect(asked).toHaveLength(20)
   })
 
   it('never from inside the network of the server', async () => {
     const problem = 'is at an address that is not on the public internet'
-    for (const url of [`${elsewhere}/secret.png`, `${origin}/inside.png`, 'http://localhost/', 'http://168.63.129.16/', 'http://169.254.169.254/', 'http://[::1]/', 'http://2130706433/']) {
+    expect(await readImage(`${origin}/inside.png`, origin)).toEqual({ problem: `redirects to an address that ${problem}` })
+    for (const url of [`${elsewhere}/secret.png`, 'http://localhost/', 'http://168.63.129.16/', 'http://169.254.169.254/', 'http://[::1]/', 'http://2130706433/']) {
       expect(await readImage(url, origin), url).toEqual({ problem })
     }
     expect(asked.map(({ path }) => path)).toEqual(['/inside.png'])
@@ -212,5 +240,20 @@ describe('approval', () => {
     await app.payload.update({ collection: 'mails', id: docs[0].id, locale: 'en', data: { subject: 'Changed' } })
     release!()
     expect((await pending)[0]).toBe(409)
+  })
+
+  it('is dated when it is given, not when it was asked for', async () => {
+    const asks = new Promise<void>((resolve) => {
+      hanging = resolve
+    })
+    const pending = approve('/hangs.png?released')
+    await asks
+    hanging = undefined
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const released = new Date().toISOString()
+    release!()
+    expect((await pending)[0]).toBe(200)
+    const { docs } = await app.payload.find({ collection: 'mail-messages', sort: '-id', limit: 1 })
+    expect(String(docs[0].approvedAt) >= released).toBe(true)
   })
 })

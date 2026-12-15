@@ -24,7 +24,7 @@ export const mailEndpoints = (context: MailsContext): Endpoint[] => [
       await assertAccess(context.access.read, req)
       const { url } = ((await req.json?.()) ?? {}) as { url?: unknown }
       if (typeof url !== 'string') throw new APIError('`url` is missing.', 400, undefined, true)
-      const result = await readImage(url, new URL(context.serverURL).origin)
+      const result = await readImage(url, new URL(context.serverURL).origin, { signal: req.signal })
       return Response.json('problem' in result ? { problem: describeImage(url, result.problem) } : result)
     }
   },

@@ -8,7 +8,7 @@ vi.mock('node:dns', () => ({ lookup, default: { lookup } }))
 const { readImage } = await import('../src/send/images')
 
 it('a name may not have even one private address', async () => {
-  expect(await readImage('http://mixed.example/a.png', 'https://cms.example.com', 300)).toEqual({
+  expect(await readImage('http://mixed.example/a.png', 'https://cms.example.com', { timeout: 300 })).toEqual({
     problem: 'is at an address that is not on the public internet'
   })
   expect(lookup).toHaveBeenCalledOnce()
