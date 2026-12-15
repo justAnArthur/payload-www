@@ -41,6 +41,17 @@ describe('populatePublishedAt', () => {
     expect((result as { publishedAt: Date }).publishedAt).toBe(existing)
   })
 
+  it('keeps the stored publishedAt when a partial update leaves it out of the request', () => {
+    const stored = '2024-01-01T00:00:00.000Z'
+    const result = call({
+      // payload fills the fields the request left out from the stored document
+      data: { title: 'Y', publishedAt: stored },
+      operation: 'update',
+      reqData: { title: 'Y' }
+    })
+    expect(result).toMatchObject({ title: 'Y', publishedAt: stored })
+  })
+
   it('returns data unchanged when req.data is missing', () => {
     const data = { title: 'X' }
     const result = call({

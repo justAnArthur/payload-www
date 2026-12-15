@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `populatePublishedAt` keeps the stored `publishedAt` when an API update leaves the field out. It
+  looked only at the request, so a `PATCH` of the title alone moved the publication date to now.
+  `@justanarthur/payload-plugin-seo` up to 5.2.1 dropped this hook on pages and posts, which hid
+  it: upgrade both together.
 - Links made of a plain label and URL keep their URL in the Markdown pages and `llms-full.txt`.
   Only a `link()` group printed as `[label](url)`, so an array of `{ label, url }` rows (buttons,
   profiles) printed its labels and lost the addresses.
