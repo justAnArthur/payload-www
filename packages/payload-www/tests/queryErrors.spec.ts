@@ -36,7 +36,7 @@ const findByID = vi.fn(async ({ id, overrideAccess = true, disableErrors = false
 })
 
 const fakePayload = {
-  config: { collections: [{ slug: 'pages', fields: [] }], globals: [{ slug: 'header', fields: [] }], blocks: [], custom: { payloadRevalidate: { lists: {}, options: {} } } },
+  config: { collections: [{ slug: 'pages', fields: [] }], globals: [{ slug: 'header', fields: [] }, { slug: 'footer', fields: [], versions: { drafts: { autosave: true } } }], blocks: [], custom: { payloadRevalidate: { lists: {}, options: {} } } },
   find,
   findByID,
   findGlobal
@@ -162,5 +162,34 @@ describe('an absent document gives null', () => {
 
   it('queryDocBySlug with a slug no document has', async () => {
     expect(await queryDocBySlug({ collectionSlug: 'pages', slug: 'missing', locale: 'en' })).toBeNull()
+  })
+})
+
+describe('a global with drafts is public only while published', () => {
+  const read = (globalSlug: string, draft?: boolean) => queryGlobal({ globalSlug, locale: 'en', draft })
+
+  it('gives a published one', async () => {
+    findGlobal.mockResolvedValueOnce({ id: 1, _status: 'published' })
+    expect(await read('footer')).toMatchObject({ id: 1 })
+  })
+
+  it('gives null for one that was unpublished', async () => {
+    findGlobal.mockResolvedValueOnce({ id: 1, _status: 'draft' })
+    expect(await read('footer')).toBeNull()
+  })
+
+  it('gives null for one that was never saved, which payload answers with its defaults', async () => {
+    findGlobal.mockResolvedValueOnce({ _status: 'draft' })
+    expect(await read('footer')).toBeNull()
+  })
+
+  it('gives the draft in draft mode', async () => {
+    findGlobal.mockResolvedValueOnce({ id: 1, _status: 'draft' })
+    expect(await read('footer', true)).toMatchObject({ id: 1 })
+  })
+
+  it('gives a global without drafts, and leaves its read access out', async () => {
+    expect(await read('header')).toMatchObject({ id: 1 })
+    expect(findGlobal).toHaveBeenCalledWith(expect.not.objectContaining({ overrideAccess: false }))
   })
 })

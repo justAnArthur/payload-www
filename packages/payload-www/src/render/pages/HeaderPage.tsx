@@ -3,7 +3,7 @@ import { RenderedWWWModule } from "../renderWWWModule"
 import { linkHref } from "./utils/linkHref"
 
 export function HeaderPage({ data, locale, routing }: RenderedWWWModule): ReactElement {
-  const nav = (data.nav ?? []) as Array<{
+  const nav = (data?.nav ?? []) as Array<{
     blockType?: string;
     title?: string;
     link?: Record<string, any>;

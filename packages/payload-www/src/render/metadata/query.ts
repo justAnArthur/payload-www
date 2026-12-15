@@ -229,15 +229,20 @@ export async function queryHomeDocs(args: { collectionSlug: string; slugField: s
 export async function queryGlobal<G extends string>(args: QueryGlobalArgs<G>): Promise<DataFromGlobalSlug<G> | null> {
   'use cache'
   cacheLife('weeks')
-  const { findGlobal } = await requireCacheHelpers()
-  // no access check, as in 1.x: a header or footer that was never published would render empty.
-  // without one, payload answers a global with no row with its defaults, never NotFound, so any
-  // error here is a failed read and rejects
+  const { findGlobal, payload } = await requireCacheHelpers()
+  // no access check: a global's read access says who may call the API, and settings globals the site
+  // renders from (metadata, llms) are closed there. Without one, payload answers a global with no row
+  // with its defaults, never NotFound, so any error here is a failed read and rejects
   const result = await findGlobal(args.globalSlug as never, {
     locale: args.locale,
     draft: args.draft ?? false,
     depth: args.depth ?? RENDER_DEPTH
   } as never)
+  // what access would have hidden: with drafts on, only a published global is public. One never
+  // published, or unpublished since, has the status 'draft'
+  const hasDrafts = Boolean(payload.config.globals.find(({ slug }) => slug === args.globalSlug)?.versions?.drafts)
+  const { _status } = (result ?? {}) as { _status?: string }
+  if (hasDrafts && !args.draft && _status !== 'published') return null
   return (result ?? null) as unknown as DataFromGlobalSlug<G> | null
 }
 
