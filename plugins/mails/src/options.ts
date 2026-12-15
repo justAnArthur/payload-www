@@ -15,6 +15,8 @@ export type MailsContext = {
   apiURL: string
   serverURL: string
   languages: Language[]
+  /** Texts are localized fields. Otherwise each mail names its one language. */
+  localized: boolean
   brands: Record<string, Brand>
   senders: Record<string, Sender>
   countries: Record<string, CountryRule>
@@ -39,11 +41,13 @@ const checkURL = (name: string, url: string) => {
   }
 }
 
-const readLanguages = (config: Config, locale?: string): Language[] => {
+const readLanguages = (config: Config, own?: string[]): Language[] => {
+  if (own) {
+    if (own.length === 0) fail('`languages` is empty.')
+    return own.map((code) => ({ code, label: code.toUpperCase() }))
+  }
   if (!config.localization) {
-    return locale
-      ? [{ code: locale, label: locale.toUpperCase() }]
-      : fail('set `locale`, the language of the mails; the Payload config has no `localization`.')
+    return fail('set `languages`, e.g. `["en"]`; the Payload config has no `localization`.')
   }
   return config.localization.locales.map((entry) => {
     if (typeof entry === 'string') return { code: entry, label: entry.toUpperCase() }
@@ -118,13 +122,14 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
     fail(`\`mediaCollection\` is "${mediaCollection}", which is not an upload collection of this config.`)
   }
 
-  const languages = readLanguages(config, options.locale)
+  const languages = readLanguages(config, options.languages)
 
   return {
     secret: options.secret,
     serverURL,
     apiURL: `${serverURL}${config.routes?.api ?? '/api'}`,
     languages,
+    localized: !options.languages,
     brands: options.brands,
     senders: options.senders,
     countries,

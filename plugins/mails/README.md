@@ -110,6 +110,13 @@ To write your own transport, return `{ name, kinds, send }` (type `MailTransport
 They work in texts, subjects and links. A missing value, an unknown name or a text that is empty in the
 contact's language blocks the mail, and the error names the place.
 
+### Languages
+
+By default the texts of a mail are localized like the rest of the site, and each contact gets the mail in
+their language. When the site has fewer languages than your mails, or no `localization`, set
+`languages: ['en', 'sk']`. Each mail then names its one language, and is refused for a contact of another.
+Switching between the two later changes the database schema and needs a migration of the texts.
+
 ### Rules
 
 | kind | basis it needs |
@@ -155,7 +162,7 @@ The host has to run the queue: `jobs.autoRun` on a server that stays up, or a cr
 | `brands`, `senders` | required | see the example |
 | `countries` | DE, AT, CZ blocked | merged over the default |
 | `coldPauseDays` | `90` | |
-| `locale` | | required without `localization` in the config |
+| `languages` | the config's `localization` | see [Languages](#languages) |
 | `labels` | en, sk, cs, de, uk | the opt-out and source texts of other languages |
 | `mediaCollection` | | lets image blocks pick a file; it must be publicly readable |
 | `testRecipients` | | addresses a test may go to, besides the user's own; never a contact or a suppressed address |

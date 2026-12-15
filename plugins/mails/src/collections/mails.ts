@@ -1,4 +1,4 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, Field } from 'payload'
 import { APIError } from 'payload'
 
 import { createBlocks } from '../blocks'
@@ -7,7 +7,7 @@ import { mailEndpoints } from '../endpoints/mails'
 import type { MailsContext } from '../options'
 
 export const createMailsCollection = (context: MailsContext, apiRoute: string): CollectionConfig => {
-  const { access, brands, mediaCollection } = context
+  const { access, brands, languages, localized, mediaCollection } = context
   const brandKeys = Object.keys(brands)
 
   return {
@@ -52,14 +52,26 @@ export const createMailsCollection = (context: MailsContext, apiRoute: string): 
           }
         ]
       },
-      { name: 'subject', type: 'text', required: true, localized: true },
+      ...(localized
+        ? []
+        : [
+            {
+              name: 'language',
+              type: 'select',
+              required: true,
+              defaultValue: languages.length === 1 ? languages[0].code : undefined,
+              options: languages.map(({ code, label }) => ({ label, value: code })),
+              admin: { description: 'The mail goes only to contacts of this language.' }
+            } satisfies Field
+          ]),
+      { name: 'subject', type: 'text', required: true, localized },
       {
         name: 'preheader',
         type: 'text',
-        localized: true,
+        localized,
         admin: { description: 'The line that inboxes show after the subject.' }
       },
-      { name: 'blocks', type: 'blocks', required: true, blocks: createBlocks(mediaCollection) }
+      { name: 'blocks', type: 'blocks', required: true, blocks: createBlocks({ localized, mediaCollection }) }
     ],
     hooks: {
       beforeDelete: [

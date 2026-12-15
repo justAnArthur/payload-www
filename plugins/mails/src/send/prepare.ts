@@ -25,7 +25,7 @@ export type ContactDoc = {
   fields?: KeyValueRow[] | null
 }
 
-export type MailDoc = MailDesign & { id: DocID; kind: MailKind; brand: string }
+export type MailDoc = MailDesign & { id: DocID; kind: MailKind; brand: string; language?: string | null }
 
 export type MessageDoc = {
   id: DocID
@@ -154,12 +154,15 @@ export const renderMessage = async (
     where: { id: { equals: message.mail } },
     limit: 1,
     depth: 0,
-    locale: contact.language,
     // a text missing in this language has to be seen as missing, not filled in another language
-    fallbackLocale: false
+    ...(context.localized && { locale: contact.language, fallbackLocale: false as const })
   })
   const mail = docs[0] as MailDoc | undefined
   if (!mail) return { problems: ['The mail does not exist any more.'] }
+
+  if (!context.localized && mail.language !== contact.language) {
+    return { problems: [`The mail is in "${mail.language}", but the language of the contact is "${contact.language}".`] }
+  }
 
   const brand: Brand | undefined = context.brands[mail.brand]
   if (!brand) return { problems: [`The brand "${mail.brand}" is not in the config.`] }

@@ -110,8 +110,12 @@ export type MailsPluginOptions = {
   secret: string
   /** Public origin for links in mails, e.g. `https://example.com`. Defaults to the config's `serverURL`. */
   serverURL?: string
-  /** Language of the mails. Required when the config has no `localization`, which otherwise decides. */
-  locale?: string
+  /**
+   * Languages to write mails in, e.g. `['en', 'sk']`, apart from those of the site. Each mail is then in
+   * one language, and goes only to contacts of that language. Without it the texts of a mail are
+   * localized like the site, through the config's `localization`; one of the two is required.
+   */
+  languages?: string[]
   brands: Record<string, Brand>
   senders: Record<string, Sender>
   /** Merged over the defaults, which block cold mail to DE, AT and CZ. A country without a rule is blocked. */

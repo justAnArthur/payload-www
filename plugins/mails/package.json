@@ -60,6 +60,7 @@
     "nodemailer": "^10.6.7"
   },
   "devDependencies": {
+    "@payloadcms/db-postgres": "3.88.0",
     "@payloadcms/db-sqlite": "3.88.0",
     "@payloadcms/richtext-lexical": "3.88.0",
     "@payloadcms/ui": "3.88.0",

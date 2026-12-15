@@ -363,13 +363,14 @@ describe('the scheduled job', () => {
 
 describe('a contact or a config that changed', () => {
   it('a message of a removed sender fails and does not stop the others', async () => {
-    const orphan = await draft()
+    const orphan = await draft({ sender: 'second' })
     const good = await draft()
     await approve(orphan.message.id)
     await approve(good.message.id, later(1))
-    await writeState(app.payload, orphan.message.id, { sender: 'gone' })
-    expect(await sendDue(context(), app.payload, later(2))).toEqual({ sent: 1, failed: 1, waiting: 0 })
-    expect(await get(orphan.message.id)).toMatchObject({ status: 'failed', error: expect.stringContaining('"gone"') })
+    const without = context()
+    without.senders = { main: without.senders.main }
+    expect(await sendDue(without, app.payload, later(2))).toEqual({ sent: 1, failed: 1, waiting: 0 })
+    expect(await get(orphan.message.id)).toMatchObject({ status: 'failed', error: expect.stringContaining('"second"') })
   })
 
   it('a bounced contact can get a corrected address', async () => {
@@ -411,10 +412,10 @@ describe('opt-out', () => {
     await expect(createContact(app.payload, { email: person.email.toUpperCase() })).rejects.toThrow('opted out or bounced before')
   })
 
-  it('holds for the person, also when the address changed or the language left the config', async () => {
+  it('holds for the person, also when the address changed or the contact would not pass validation', async () => {
     const { person, path } = await linkOf()
     await app.payload.update({ collection: 'mail-contacts', id: person.id, data: { email: `new-${person.email}` } })
-    await app.payload.db.updateOne({ collection: 'mail-contacts', id: person.id, data: { language: 'xx' } })
+    await app.payload.db.updateOne({ collection: 'mail-contacts', id: person.id, data: { source: '' } })
     expect(await app.request('POST', path)).toMatchObject({ status: 200 })
     expect(await statusOf(person.id)).toBe('optedOut')
     for (const email of [person.email, `new-${person.email}`]) {

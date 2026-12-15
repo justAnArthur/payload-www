@@ -74,14 +74,14 @@ export const mailEndpoints = (context: MailsContext): Endpoint[] => [
     method: 'post',
     handler: async (req) => {
       await assertAccess(context.access.read, req)
-      const { data, locale } = ((await req.json?.()) ?? {}) as { data?: MailDesign & { brand?: string }; locale?: string }
+      const { data, locale } = ((await req.json?.()) ?? {}) as { data?: MailDesign & { brand?: string; language?: string }; locale?: string }
       if (!data || typeof data !== 'object') throw new APIError('`data` is missing.', 400, undefined, true)
 
       const brand = data.brand && Object.hasOwn(context.brands, data.brand) && context.brands[data.brand]
       if (!brand) throw new APIError('Pick a brand to see the mail.', 422, undefined, true)
 
-      // without localization Payload sends no locale, and there is one language only
-      const language = locale ?? context.languages[0].code
+      const language = context.localized ? locale : data.language
+      if (!language) throw new APIError('Pick a language to see the mail.', 422, undefined, true)
       const labels = Object.hasOwn(context.labels, language) && context.labels[language]
       if (!labels) throw new APIError(`The language "${language}" is not set up.`, 422, undefined, true)
 

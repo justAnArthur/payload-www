@@ -2,12 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { postgresAdapter } from '@payloadcms/db-postgres'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig, getPayload, handleEndpoints, type Payload, type SanitizedConfig } from 'payload'
 
 import { mailsPlugin } from '../src'
 import type { Brand, MailKind, MailsPluginOptions, MailTransport, OutgoingMail } from '../src/types'
+
+/** Runs a test file on Postgres. It needs an empty throwaway database for each file. */
+const POSTGRES_URL = process.env.MAILS_TEST_POSTGRES_URL
 
 export const SECRET = 'a-secret-that-is-only-used-in-these-tests'
 export const ORIGIN = 'https://cms.example.com'
@@ -47,7 +51,7 @@ export const startApp = async ({ transactions, ...options }: Partial<MailsPlugin
   const directory = mkdtempSync(join(tmpdir(), 'mails-'))
   const config: SanitizedConfig = await buildConfig({
     secret: 'payload-secret-of-the-tests',
-    db: sqliteAdapter({ client: { url: `file:${join(directory, 'test.db')}` }, push: true, transactionOptions: transactions ? {} : undefined }),
+    db: POSTGRES_URL ? postgresAdapter({ pool: { connectionString: POSTGRES_URL }, push: true }) : sqliteAdapter({ client: { url: `file:${join(directory, 'test.db')}` }, push: true, transactionOptions: transactions ? {} : undefined }),
     editor: lexicalEditor(),
     telemetry: false,
     typescript: { autoGenerate: false },

@@ -10,7 +10,7 @@ const sender = {
   brand: 'acme', from: { name: 'A', email: 'a@acme.example' }, transport: fakeTransport().transport,
   dailyCap: 5, coldSpacingMinutes: 10
 }
-const base: MailsPluginOptions = { secret: SECRET, serverURL: ORIGIN, locale: 'en', brands: { acme: brand }, senders: { main: sender } }
+const base: MailsPluginOptions = { secret: SECRET, serverURL: ORIGIN, languages: ['en'], brands: { acme: brand }, senders: { main: sender } }
 const start = (change: object, config: object = {}) => () => mailsPlugin({ ...base, ...change })({ ...config } as never)
 
 describe('options stop the app when', () => {
@@ -20,8 +20,8 @@ describe('options stop the app when', () => {
     ['the secret is short', { secret: 'short' }, '`secret`'],
     ['there is no server URL', { serverURL: undefined }, '`serverURL`'],
     ['the server URL is not https', { serverURL: 'http://cms.example.com' }, 'https'],
-    ['there is no language', { locale: undefined }, '`locale`'],
-    ['a language has no texts', { locale: 'xx' }, '`labels.xx`'],
+    ['there is no language', { languages: undefined }, '`languages`'],
+    ['a language has no texts', { languages: ['xx'] }, '`labels.xx`'],
     ['there is no brand', { brands: {} }, '`brands`'],
     ['the brand has no address', { brands: { acme: { ...brand, postalAddress: ' ' } } }, 'postalAddress'],
     ['the sender has an unknown brand', { senders: { main: { ...sender, brand: 'x' } } }, '`senders.main.brand`'],
