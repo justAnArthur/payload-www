@@ -3,6 +3,8 @@ import 'dotenv/config'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 
+import { ensureMails } from './mails'
+
 const text = (en: string, uk: string) => ({ en, uk })
 
 function cryptoId(): string {
@@ -316,6 +318,9 @@ async function main() {
   payload.logger.info('✓ ensured header global')
   await ensureFooter(payload)
   payload.logger.info('✓ ensured footer global')
+
+  await ensureMails(payload)
+  payload.logger.info('✓ ensured example mail, contact and message')
 
   payload.logger.info('✓ seed complete')
   process.exit(0)

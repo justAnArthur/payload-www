@@ -27,6 +27,17 @@ bun run dev            # http://localhost:3000
 
 Sign in at `/admin` with `demo@example.com` / `demopassword123`.
 
+## Mails
+
+The demo has the [mails plugin](../plugins/mails) with an example mail, contact and draft from the seed. It
+sends only to a catcher on this machine, which writes each mail to `.mails/`:
+
+```bash
+bun run mail-catcher   # localhost:1025, in a second terminal
+```
+
+Open **Mails → Messages** in the admin and press **Send a test to me**.
+
 ## Smoke test
 
 ```bash
