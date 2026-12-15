@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A language without a key (or one the plugin doesn't ship) shows the English text, as before,
   instead of the raw key.
 
+### Changed
+
+- Accepts `@justanarthur/payload-www` 4.
+
 ## [5.1.0] - 2026-12-10
 
 ### Added
