@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `populatePublishedAt` keeps the stored `publishedAt` when an API update leaves the field out. It
+  looked only at the request, so a `PATCH` of the title alone moved the publication date to now.
+  `@justanarthur/payload-plugin-seo` up to 5.2.1 dropped this hook on pages and posts, which hid
+  it: upgrade both together.
+- Links made of a plain label and URL keep their URL in the Markdown pages and `llms-full.txt`.
+  Only a `link()` group printed as `[label](url)`, so an array of `{ label, url }` rows (buttons,
+  profiles) printed its labels and lost the addresses.
+  - An array row prints as a link when its `label` and `url` are single text fields and it holds
+    nothing else but a `reference` relationship, `type` and `appearance` selects or radios and a
+    `newTab` checkbox. A row with any other field, e.g. a card with a text, prints as before.
+  - A `{ label, url }` group without `link()`'s `type` field, which also lost its URL, prints as a
+    link too. Groups are still recognised by their field names alone, and a group with a `type` of
+    its own, e.g. `github`, still prints without its address.
+- A link is read only from the fields that are shown. `link()` groups ignored `markdown: false`,
+  `admin.hidden`, `admin.disabled` and `admin.condition` on their own fields, so a label, URL or
+  reference the host had left out was printed anyway.
+- A link that points nowhere prints its fields one by one instead of its label alone, so an address
+  without a scheme (`docs.example.com/start`) and a rich text label are no longer lost.
+
+## [3.2.1] - 2026-12-10
+
+### Fixed
+
 - A page without a slug in a locale is no longer treated as that locale's home page. On a site
   whose default locale is `sk`, every page written only in English (no `sk` slug) got `/` as its
   `sk` URL, so the sitemap listed `/` once per such page, their hreflang alternates and

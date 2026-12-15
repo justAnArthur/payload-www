@@ -1,4 +1,5 @@
-import type { CollectionSlug, Config, Field, Plugin, TabsField } from 'payload'
+import type { CollectionConfig, CollectionSlug, Config, Field, GlobalConfig, Plugin, TabsField } from 'payload'
+import { APIError, canAccessAdmin } from 'payload'
 import { deepMergeSimple } from 'payload/shared'
 
 import { runAutoGenerate } from './autoGenerate'
@@ -98,25 +99,14 @@ export const seoPlugin =
       }
       const autoGenerateHook = buildAutoGenerateHook(hookConfig, config)
 
-      const withAutoGenerateHook = <T extends { hooks?: { beforeChange?: unknown } }>(item: T): T => {
-        const existing = item.hooks?.beforeChange
-        const composed = async (args: unknown): Promise<unknown> => {
-          const a = args as {
-            collection?: { slug: string }
-            data: Record<string, unknown>
-            global?: { slug: string }
-            operation: 'create' | 'update'
-            originalDoc?: Record<string, unknown>
-            req: import('payload').PayloadRequest
-          }
-          const data = await autoGenerateHook(a)
-          if (typeof existing === 'function') {
-            return (existing as (a: unknown) => Promise<unknown>)({ ...a, data })
-          }
-          return data
+      // last, so it derives the meta from what the collection's or global's own hooks leave to save
+      const withAutoGenerateHook = <T extends CollectionConfig | GlobalConfig>(item: T): T => ({
+        ...item,
+        hooks: {
+          ...item.hooks,
+          beforeChange: [...(item.hooks?.beforeChange ?? []), autoGenerateHook]
         }
-        return { ...item, hooks: { ...(item.hooks ?? {}), beforeChange: [composed] } }
-      }
+      })
 
       const hostHasMetadataGlobal = (config.globals ?? []).some(
         (g) => g.slug === METADATA_GLOBAL_DEFAULT_SLUG
@@ -215,6 +205,11 @@ export const seoPlugin =
           ...(config.endpoints ?? []),
           {
             handler: async (req): Promise<Response> => {
+              // generation costs the site owner money: only those who can open the admin panel, where
+              // the Generate button is. canAccessAdmin alone lets a visitor in while there are no users
+              if (!req.user) throw new APIError('Unauthorized', 401)
+              await canAccessAdmin({ req })
+
               const data = ((await req.json?.()) ?? {}) as GenerateRequest
               if (data?.doc) {
                 ;(req as { data?: unknown }).data = data.doc

@@ -340,7 +340,8 @@ adds each page's content as markdown: the walk follows the collection's field sc
 groups, arrays, blocks and block references), emits text, textarea and rich text, and skips
 relationships, uploads, selects, `slug`, `meta`, the editor-only `id`/`blockName`,
 disabled fields and fields whose `admin.condition` hides them for that document. `link()` groups
-print as `[label](url)`, internal references resolved through the listing. A field or block with
+and array rows of nothing but a label and a URL print as `[label](url)`, internal references
+resolved through the listing. A field or block with
 `custom: { '@justanarthur/payload-www': { markdown: false } }` is left out (icon names, mock UI
 labels). Rich text goes through
 `@payloadcms/richtext-lexical`'s `convertLexicalToMarkdown` with the field's own editor config.

@@ -62,7 +62,7 @@
     },
     "packages/payload-www": {
       "name": "@justanarthur/payload-www",
-      "version": "3.2.1",
+      "version": "3.2.2",
       "bin": {
         "payload-www": "./dist/cli.js",
       },
@@ -221,7 +221,7 @@
         "vitest": "4.0.18",
       },
       "peerDependencies": {
-        "@justanarthur/payload-www": "^3.0.0",
+        "@justanarthur/payload-www": "^3.2.3",
         "@payloadcms/next": "^3.85.0",
         "@payloadcms/translations": "^3.85.0",
         "@payloadcms/ui": "^3.85.0",

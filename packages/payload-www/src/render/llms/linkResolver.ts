@@ -26,7 +26,9 @@ export function createLinkResolver({ siteUrl, locale, routing, pathPrefixes, url
   const onSite = (path: string) => path === '/' ? siteUrl : siteUrl + path
 
   return link => {
-    if (link.type === 'custom') {
+    // a plain label and URL, without link()'s choice between an internal and a custom link
+    const plain = !('type' in link) && !('reference' in link)
+    if (link.type === 'custom' || plain) {
       const url = typeof link.url === 'string' ? link.url.trim() : ''
       if (SCHEME.test(url)) return url
       // an in-page anchor or a relative path means nothing outside the page it sits on

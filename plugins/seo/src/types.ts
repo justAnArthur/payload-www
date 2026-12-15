@@ -135,7 +135,11 @@ export type SEOPluginConfig = {
   
   interfaceName?: string
   
-  openaiApiKey?: string
+  /**
+   * OpenAI key for the built-in generation. Left out, `OPENAI_API_KEY` is read;
+   * `false` switches the model off whatever the environment holds.
+   */
+  openaiApiKey?: string | false
   
   tabbedUI?: boolean
 

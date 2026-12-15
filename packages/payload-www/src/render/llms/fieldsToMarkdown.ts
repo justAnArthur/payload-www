@@ -22,8 +22,8 @@ export type FieldsToMarkdownArgs = {
   /** Resolves `blockReferences` slugs; pass the sanitized config's `blocks`. */
   blocks?: (Block | FlattenedBlock)[]
   /**
-   * Turns `link()` groups into `[label](url)`. Without it, or when it returns nothing, only the
-   * label is printed.
+   * Turns `link()` groups, and array rows of a label and a URL, into `[label](url)`. Without it,
+   * or when it returns nothing, the fields print one by one, like any other.
    */
   resolveLink?: ResolveLink
 }
@@ -64,17 +64,21 @@ function hiddenByCondition(field: Field, data: Record<string, unknown>, ctx: Wal
   }
 }
 
+function isLeftOut(field: Field, data: Record<string, unknown>, ctx: WalkContext) {
+  const admin = field.admin as { hidden?: boolean; disabled?: boolean } | undefined
+  return ('hidden' in field && field.hidden)
+    || admin?.hidden || admin?.disabled
+    || ('name' in field && SKIPPED_NAMES.has(field.name))
+    || optedOut(field as { custom?: Record<string, unknown> })
+    || hiddenByCondition(field, data, ctx)
+}
+
 function walkFields(fields: Field[], data: unknown, args: FieldsToMarkdownArgs, ctx: WalkContext): string[] {
   if (!data || typeof data !== 'object') return []
   const record = data as Record<string, unknown>
 
   return fields.flatMap((field): string[] => {
-    if ('hidden' in field && field.hidden) return []
-    const admin = field.admin as { hidden?: boolean; disabled?: boolean } | undefined
-    if (admin?.hidden || admin?.disabled) return []
-    if ('name' in field && SKIPPED_NAMES.has(field.name)) return []
-    if (optedOut(field as { custom?: Record<string, unknown> })) return []
-    if (hiddenByCondition(field, record, ctx)) return []
+    if (isLeftOut(field, record, ctx)) return []
 
     switch (field.type) {
       case 'text':
@@ -92,10 +96,9 @@ function walkFields(fields: Field[], data: unknown, args: FieldsToMarkdownArgs, 
         return [args.richTextToMarkdown({ field, data: value }).trim()]
       }
       case 'group':
-        if (isLinkGroup(field)) return linkToMarkdown(record[(field as { name: string }).name], args.resolveLink)
-        return 'name' in field && field.name
-          ? walkFields(field.fields, record[field.name], args, ctx)
-          : walkFields(field.fields, record, args, ctx)
+        if (!('name' in field) || !field.name) return walkFields(field.fields, record, args, ctx)
+        return linkToMarkdown(shownFields(field.fields, record[field.name], ctx), record[field.name], args)
+          ?? walkFields(field.fields, record[field.name], args, ctx)
       case 'row':
       case 'collapsible':
         return walkFields(field.fields, record, args, ctx)
@@ -106,7 +109,12 @@ function walkFields(fields: Field[], data: unknown, args: FieldsToMarkdownArgs, 
             : walkFields(tab.fields, record, args, ctx))
       case 'array': {
         const rows = record[field.name]
-        return Array.isArray(rows) ? rows.flatMap(row => walkFields(field.fields, row, args, ctx)) : []
+        return Array.isArray(rows)
+          ? rows.flatMap(row => {
+            const link = linkFieldsOfRow(shownFields(field.fields, row, ctx), row)
+            return linkToMarkdown(link, row, args) ?? walkFields(field.fields, row, args, ctx)
+          })
+          : []
       }
       case 'blocks': {
         const rows = record[field.name]
@@ -128,29 +136,54 @@ function walkFields(fields: Field[], data: unknown, args: FieldsToMarkdownArgs, 
   })
 }
 
-// the shape `link()` builds: a named group with a label and a custom url or an internal reference
-function isLinkGroup(field: Field): boolean {
-  if (!('name' in field) || !field.name || field.type !== 'group') return false
-  const names = new Set(flatNames(field.fields))
-  return names.has('label') && (names.has('url') || names.has('reference'))
+const nameOf = (field: Field) => 'name' in field && field.name ? field.name : ''
+
+// the fields an editor sees for this data, layout rows and collapsibles opened
+function shownFields(fields: Field[], data: unknown, ctx: WalkContext): Field[] {
+  if (!data || typeof data !== 'object') return []
+  return fields
+    .filter(field => !isLeftOut(field, data as Record<string, unknown>, ctx))
+    .flatMap(field => field.type === 'row' || field.type === 'collapsible' ? shownFields(field.fields, data, ctx) : [field])
 }
 
-function flatNames(fields: Field[]): string[] {
-  return fields.flatMap(field =>
-    'name' in field && field.name ? [field.name]
-      : field.type === 'row' || field.type === 'collapsible' ? flatNames(field.fields)
-        : [])
+const isText = (field: Field) => field.type === 'text' && !field.hasMany
+const isChoice = (field: Field) => field.type === 'select' || field.type === 'radio'
+const LINK_FIELDS: Record<string, (field: Field) => boolean> = {
+  label: isText,
+  url: isText,
+  reference: field => field.type === 'relationship',
+  type: isChoice,
+  appearance: isChoice,
+  newTab: field => field.type === 'checkbox'
+}
+
+// the fields of an array row that is a link itself: `{ label, url }`, or the fields of `link()`
+// without their group. A row with any other field, e.g. a card with a text, is copy that happens to
+// have a target, so it has none
+function linkFieldsOfRow(shown: Field[], row: unknown): Field[] {
+  if (shown.length === 0 || !row || typeof row !== 'object') return []
+  if (!shown.every(field => Object.hasOwn(LINK_FIELDS, nameOf(field)) && LINK_FIELDS[nameOf(field)](field))) return []
+  // in a row that can't point at a document, a `type` such as `github` is the host's own
+  const ownType = !shown.some(field => nameOf(field) === 'reference') && (row as { type?: unknown }).type !== 'reference'
+  return ownType ? shown.filter(field => nameOf(field) !== 'type') : shown
 }
 
 const linkText = (value: string) => value.replace(/\s+/g, ' ').trim().replace(/([[\]])/g, '\\$1')
 
-function linkToMarkdown(value: unknown, resolveLink: ResolveLink | undefined): string[] {
-  if (!value || typeof value !== 'object') return []
-  const link = value as Record<string, unknown>
+/**
+ * `[label](url)` from a group or an array row, read only from its shown fields: a target the host or
+ * the editor left out is never printed. `undefined` without a label or a target, and the caller
+ * prints the fields one by one instead.
+ */
+function linkToMarkdown(shown: Field[], value: unknown, { resolveLink }: FieldsToMarkdownArgs): string[] | undefined {
+  const record = (value ?? {}) as Record<string, unknown>
+  const link = Object.fromEntries(shown.map(nameOf).filter(Boolean).map(name => [name, record[name]]))
+  // without a document to point at, the typed URL is the only target
+  if (link.type === undefined && !link.reference) delete link.reference
+
   const label = typeof link.label === 'string' ? link.label.trim() : ''
-  if (!label) return []
-  const href = resolveLink?.(link)
-  return [href ? `[${linkText(label)}](${href.replace(/[\s()]/g, encodeURIComponent)})` : label]
+  const href = label ? resolveLink?.(link) : undefined
+  return href ? [`[${linkText(label)}](${href.replace(/[\s()]/g, encodeURIComponent)})`] : undefined
 }
 
 type LexicalNode = { type?: string; text?: string; children?: LexicalNode[] }
