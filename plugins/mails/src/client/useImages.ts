@@ -42,13 +42,16 @@ const ask = async (endpoint: string, url: string, signal: AbortSignal): Promise<
       signal
     })
     if (!response.ok) return { problem: `The image ${url} could not be checked: ${await readError(response)}` }
-    const answer = (await response.json()) as Answer
-    if ('problem' in answer || (await showsHere(answer.data))) return answer
-    return { problem: `The image ${url} cannot be shown here: it is broken, or the panel's policy does not allow data: images.` }
+    return (await response.json()) as Answer
   } catch {
     return { problem: `The image ${url} could not be checked: the server cannot be reached.` }
   }
 }
+
+const shownHere = async (url: string, answer: Answer): Promise<Answer> =>
+  'problem' in answer || (await showsHere(answer.data))
+    ? answer
+    : { problem: `The image ${url} cannot be shown here: it is broken, or the panel's policy does not allow data: images.` }
 
 // a parsed document loads nothing by itself
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
@@ -90,7 +93,8 @@ export const useImages = (html: string | undefined, endpoint: string, { delay = 
       const controller = new AbortController()
       const { signal } = controller
       const timer = setTimeout(async () => {
-        const answer = await inTurn(async () => (signal.aborted ? undefined : ask(endpoint, src, signal)))
+        const got = await inTurn(async () => (signal.aborted ? undefined : ask(endpoint, src, signal)))
+        const answer = got && (await shownHere(src, got))
         if (answer && !signal.aborted) setAnswers((all) => new Map(all).set(src, answer))
       }, delay)
       asked.current.set(src, () => {

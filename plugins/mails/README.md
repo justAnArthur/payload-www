@@ -225,7 +225,8 @@ people than `access.edit` if somebody other than the writer should approve.
   approval the server fetches each one without being signed in, as the recipient's mail program will, and the
   panel shows those bytes. An image blocks the approval, with the reason, when it needs a sign-in, does not load
   within 10 seconds, or sits at a private address or on a port other than 80 and 443. Only `serverURL` itself may
-  be at such a place. A mail can have 20 images, the logo included.
+  be at such a place. A mail can have 20 images, the logo included, and an
+  approval waits 30 seconds at most for all of them together.
 - The panel shows images as `data:`. A Content-Security-Policy for the admin has to allow `img-src data:`.
 
 ## Later

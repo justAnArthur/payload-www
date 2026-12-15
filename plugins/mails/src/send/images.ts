@@ -139,8 +139,10 @@ export const readImage = async (
       if (size > MAX_BYTES) throw new ImageProblem(`is larger than ${MAX_BYTES / 1024 / 1024} MB`)
       chunks.push(chunk)
     }
-    // without a length the end of the connection is the end of the image, also when the time limit or a fault ended it
-    const broken = fault()
+    // without a length the end of the connection is the end of the image, also when the time limit or a fault ended
+    // it. With one, Node has checked that it is whole, and what comes after it does not matter
+    const { headers } = response
+    const broken = headers['content-length'] || headers['transfer-encoding'] ? undefined : fault()
     if (broken) throw broken
     const bytes = Buffer.concat(chunks)
     const type = typeOf(bytes)
@@ -148,7 +150,7 @@ export const readImage = async (
   } catch (error) {
     if (limit.aborted) return { problem: `did not load within ${timeout / 1000} seconds` }
     if (error instanceof ImageProblem) return { problem: error.message }
-    if (signal.aborted) return { problem: 'was not checked in time' }
+    if (signal.aborted) return { problem: 'was not checked, because the images of the mail took too long together' }
     // not why: that would tell what listens on a server
     return { problem: 'cannot be reached' }
   }
@@ -157,10 +159,14 @@ export const readImage = async (
 export const describeImage = (src: string, problem: string) => `The image ${src} ${problem}.`
 
 /** What is wrong with the images of a mail, for the approval. It can take a while, so hold no lock meanwhile. */
-export const imageProblems = async ({ serverURL }: MailsContext, sources: string[]): Promise<string[]> => {
+export const imageProblems = async (
+  { serverURL }: MailsContext,
+  sources: string[],
+  timeout = APPROVAL_TIMEOUT
+): Promise<string[]> => {
   // rendering reports it already; this keeps the work within limits whoever calls
   if (sources.length > MAX_IMAGES) return [`The mail has ${sources.length} images; at most ${MAX_IMAGES} are allowed.`]
-  const signal = AbortSignal.timeout(APPROVAL_TIMEOUT)
+  const signal = AbortSignal.timeout(timeout)
   const { origin } = new URL(serverURL)
   const problems: string[] = []
   const waiting = [...sources]

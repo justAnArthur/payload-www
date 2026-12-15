@@ -139,10 +139,25 @@ describe('an image is read as the recipient gets it', () => {
     expect(await readImage(`${address}/a.png`, address)).toEqual({ problem: 'cannot be reached' })
   })
 
+  it.each([
+    ['a length', [`content-length: ${PNG.length}\r\n\r\n`, PNG]],
+    ['chunks', ['transfer-encoding: chunked\r\n\r\n', `${PNG.length.toString(16)}\r\n`, PNG, '\r\n0\r\n\r\n']]
+  ])('also when something follows an image with %s', async (_, parts) => {
+    const raw = createRawServer((socket) => {
+      socket.on('error', () => undefined)
+      socket.once('data', () => socket.end(Buffer.concat(['HTTP/1.1 200 OK\r\n', ...parts, 'stray bytes\r\n\r\n'].map((part) => Buffer.from(part)))))
+    })
+    const address = await listen(raw)
+    expect(await readImage(`${address}/a.png`, address)).toEqual({ data: `data:image/png;base64,${PNG.toString('base64')}` })
+    raw.close()
+  })
+
   it('no longer when nobody waits for it', async () => {
     const stop = new AbortController()
     hanging = () => stop.abort()
-    expect(await readImage(`${origin}/hangs.png`, origin, { signal: stop.signal })).toEqual({ problem: 'was not checked in time' })
+    expect(await readImage(`${origin}/hangs.png`, origin, { signal: stop.signal })).toEqual({
+      problem: 'was not checked, because the images of the mail took too long together'
+    })
     hanging = undefined
   })
 
@@ -155,6 +170,10 @@ describe('an image is read as the recipient gets it', () => {
     expect(await imageProblems(context, many(20))).toEqual([])
     expect(asked).toHaveLength(20)
     expect(most).toBe(4)
+    expect(await imageProblems(context, [`${origin}/hangs.png`], 100)).toEqual([
+      `The image ${origin}/hangs.png was not checked, because the images of the mail took too long together.`
+    ])
+    asked = asked.filter(({ path }) => path !== '/hangs.png')
     expect(await imageProblems(context, many(21))).toEqual(['The mail has 21 images; at most 20 are allowed.'])
     expect(asked).toHaveLength(20)
   })
