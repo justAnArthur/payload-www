@@ -1,0 +1,96 @@
+{
+  "name": "@justanarthur/payload-plugin-mails",
+  "description": "Payload CMS plugin to design mails, personalise them per contact and send them one by one: Resend for opted-in mail, SMTP for one-to-one cold mail, with opt-out, country rules and approval built in.",
+  "version": "0.0.0",
+  "type": "module",
+  "private": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./types": {
+      "import": {
+        "types": "./dist/types.d.ts",
+        "default": "./dist/types.js"
+      }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      }
+    },
+    "./transports/smtp": {
+      "import": {
+        "types": "./dist/transports/smtp.d.ts",
+        "default": "./dist/transports/smtp.js"
+      }
+    },
+    "./transports/resend": {
+      "import": {
+        "types": "./dist/transports/resend.d.ts",
+        "default": "./dist/transports/resend.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "NODE_ENV=production bunup",
+    "clean": "rm -rf dist .tsbuildinfo",
+    "prepublishOnly": "bun run clean && bun run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-email/render": "^2.3.2",
+    "nodemailer": "^10.6.7"
+  },
+  "devDependencies": {
+    "@payloadcms/db-sqlite": "3.88.0",
+    "@payloadcms/richtext-lexical": "3.88.0",
+    "@payloadcms/ui": "3.88.0",
+    "@types/node": "22.19.9",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@types/smtp-server": "^3.5.13",
+    "bunup": "^0.16.32",
+    "mailparser": "^3.15.5",
+    "payload": "3.88.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "smtp-server": "^3.21.12",
+    "typescript": "^7.0.2",
+    "vitest": "4.0.18"
+  },
+  "peerDependencies": {
+    "@payloadcms/richtext-lexical": "^3.85.0",
+    "@payloadcms/ui": "^3.85.0",
+    "payload": "^3.85.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/justAnArthur/payload-www.git",
+    "directory": "plugins/mails"
+  },
+  "properties": {
+    "gitCommitScopeRelatedNames": "mails,plugin-mails",
+    "priority": 0
+  }
+}

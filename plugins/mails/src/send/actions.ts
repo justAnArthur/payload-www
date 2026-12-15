@@ -1,0 +1,380 @@
+import type { Payload, Where } from 'payload'
+import { APIError } from 'payload'
+
+import { CONTACTS, LOG, MESSAGES } from '../constants'
+import { ConflictError, MailBlockedError, NotNowError, RecipientRejectedError, SendFailedError } from '../errors'
+import type { MailsContext } from '../options'
+import { addWorkingDays, capacityProblem, transportProblems } from '../rules'
+import { hashEmail, normalizeEmail } from '../token'
+import type { DocID, MailKind, MessageStatus, OutgoingMail, Sender } from '../types'
+import { STALE_AFTER, withSenderLock } from './lock'
+import { identityProblems } from '../render/renderMail'
+import { checkRules, loadMessage, loadParties, type MessageDoc, optOutUrl, type Parties, renderMessage } from './prepare'
+import { cancelUnsent } from './suppression'
+
+/** Who acts, for the log. Empty when the scheduled job does. */
+export type Actor = { email?: string | null } | null
+
+const DAY = 24 * 60 * 60 * 1000
+const SEND_TIMEOUT = 2 * 60 * 1000
+
+const update = (payload: Payload, id: DocID, data: Record<string, unknown>) =>
+  payload.update({ collection: MESSAGES, id, data, depth: 0 })
+
+const assertStatus = (message: MessageDoc, allowed: MessageStatus[]) => {
+  if (!allowed.includes(message.status)) {
+    throw new ConflictError(`The message is "${message.status}"; this needs ${allowed.join(' or ')}.`)
+  }
+}
+
+/** Runs `action` on the message while nobody else can change its state. */
+const locked = async <T>(payload: Payload, id: DocID, action: (message: MessageDoc) => Promise<T>): Promise<T> => {
+  const { sender } = await loadMessage(payload, id)
+  return withSenderLock(payload, sender, async () => {
+    const message = await loadMessage(payload, id)
+    if (message.sender !== sender) throw new ConflictError('The message changed. Try again.')
+    return action(message)
+  })
+}
+
+const partiesOrThrow = async (context: MailsContext, payload: Payload, message: MessageDoc): Promise<Parties> => {
+  const loaded = await loadParties(context, payload, message)
+  if ('problems' in loaded) throw new MailBlockedError(loaded.problems)
+  return loaded.parties
+}
+
+const deliver = async ({ transport }: Sender, mail: OutgoingMail) => {
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The server did not answer in time.')), SEND_TIMEOUT)
+  })
+  try {
+    return await Promise.race([transport.send(mail), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export type Review = {
+  status: MessageStatus
+  to?: string
+  from?: string
+  subject?: string
+  html?: string
+  text?: string
+  /** What an approval has to send back. Only on a draft that may be approved. */
+  hash?: string
+  problems: string[]
+}
+
+/** What the contact will get, or got, and everything that stands in the way. */
+export const reviewMessage = async (
+  context: MailsContext,
+  payload: Payload,
+  id: DocID,
+  now = new Date()
+): Promise<Review> => {
+  const message = await loadMessage(payload, id)
+  const { status } = message
+
+  if (message.html) {
+    const { to, subject, html, text } = message
+    const from = context.senders[message.sender]?.from
+    return {
+      status,
+      from: from && `${from.name} <${from.email}>`,
+      to: to ?? undefined,
+      subject: subject ?? undefined,
+      html,
+      text: text ?? undefined,
+      problems: []
+    }
+  }
+
+  const loaded = await loadParties(context, payload, message)
+  if ('problems' in loaded) return { status, problems: loaded.problems }
+
+  const { parties } = loaded
+  const from = `${parties.sender.from.name} <${parties.sender.from.email}>`
+  const prepared = await renderMessage(context, payload, parties, { test: false })
+  if (!('html' in prepared)) return { status, from, problems: prepared.problems }
+
+  const { kind, brandKey: brand, to, subject, html, text, hash } = prepared
+  const problems = [...(await checkRules(context, payload, parties, { kind, brand }, now)), ...prepared.problems]
+  return { status, from, to, subject, html, text, hash: problems.length === 0 ? hash : undefined, problems }
+}
+
+/**
+ * Freezes the mail as it stands. `hash` is the one from the review the person saw; when the mail, the
+ * contact or the values changed since, the approval is refused.
+ */
+export const approveMessage = (
+  context: MailsContext,
+  payload: Payload,
+  { id, hash, actor, now = new Date() }: { id: DocID; hash: unknown; actor: Actor; now?: Date }
+) =>
+  locked(payload, id, async (message) => {
+    assertStatus(message, ['draft'])
+    const parties = await partiesOrThrow(context, payload, message)
+    const prepared = await renderMessage(context, payload, parties, { test: false })
+    if (!('html' in prepared)) throw new MailBlockedError(prepared.problems)
+
+    const { kind, brandKey, to, subject, html, text } = prepared
+    const problems = [
+      ...(await checkRules(context, payload, parties, { kind, brand: brandKey }, now)),
+      ...prepared.problems
+    ]
+    if (problems.length > 0) throw new MailBlockedError(problems)
+    if (hash !== prepared.hash) throw new ConflictError('The mail changed since you saw it. Look at it again.')
+
+    await update(payload, id, {
+      status: 'approved',
+      kind,
+      brand: brandKey,
+      to,
+      subject,
+      html,
+      text,
+      approvedAt: now.toISOString(),
+      approvedBy: actor?.email,
+      error: null
+    })
+  })
+
+const FROZEN = ['kind', 'brand', 'to', 'subject', 'html', 'text', 'approvedAt', 'approvedBy', 'error'] as const
+
+/** Back to a draft that can be changed. It needs a new approval. */
+export const reopenMessage = (payload: Payload, id: DocID) =>
+  locked(payload, id, async (message) => {
+    assertStatus(message, ['approved', 'failed', 'cancelled'])
+    await update(payload, id, { status: 'draft', ...Object.fromEntries(FROZEN.map((field) => [field, null])) })
+  })
+
+export const cancelMessage = (payload: Payload, id: DocID, now = new Date()) =>
+  locked(payload, id, async (message) => {
+    // `sending` for longer than any send takes: the process died, and only a person can say what happened
+    const stuck = message.status === 'sending' && now.getTime() - new Date(message.updatedAt).getTime() > STALE_AFTER
+    if (!stuck) assertStatus(message, ['draft', 'approved', 'failed'])
+    await update(payload, id, { status: 'cancelled', error: stuck ? 'Cancelled while sending; it may have gone out.' : null })
+  })
+
+/** The contact answered: the follow-up must not go. */
+export const markReplied = (payload: Payload, id: DocID, now = new Date()) =>
+  locked(payload, id, async (message) => {
+    assertStatus(message, ['sent'])
+    await update(payload, id, { repliedAt: now.toISOString() })
+    await cancelUnsent(payload, { followUpOf: id }, 'The contact replied.')
+  })
+
+const latestAttempts = async (payload: Payload, sender: string, now: Date) => {
+  const ofSender: Where[] = [{ sender: { equals: sender } }, { type: { equals: 'message' } }]
+  const { totalDocs: sentLastDay } = await payload.count({
+    collection: LOG,
+    where: { and: [...ofSender, { at: { greater_than: new Date(now.getTime() - DAY).toISOString() } }] }
+  })
+  const { docs } = await payload.find({
+    collection: LOG,
+    where: { and: [...ofSender, { kind: { equals: 'cold' } }] },
+    sort: '-at',
+    limit: 1,
+    depth: 0
+  })
+  return { sentLastDay, lastColdAt: docs[0]?.at ? new Date(docs[0].at) : undefined }
+}
+
+const createFollowUp = async (payload: Payload, { message, contact }: Parties, now: Date) => {
+  if (!message.followUp?.mail) return
+  await payload.create({
+    collection: MESSAGES,
+    data: {
+      mail: message.followUp.mail,
+      contact: contact.id,
+      sender: message.sender,
+      values: message.values?.map(({ key, value }) => ({ key, value })),
+      findings: message.findings?.map(({ title, observed, sourceName, sourceUrl }) => ({
+        title, observed, sourceName, sourceUrl
+      })),
+      followUpOf: message.id,
+      sendAfter: addWorkingDays(now, message.followUp.afterWorkingDays ?? 5).toISOString()
+    }
+  })
+}
+
+/** Headers that put a follow-up into the thread of the first mail. */
+const threadHeaders = async (payload: Payload, { followUpOf }: MessageDoc): Promise<Record<string, string>> => {
+  if (!followUpOf) return {}
+  const { providerId } = await loadMessage(payload, followUpOf)
+  return providerId?.startsWith('<') ? { 'In-Reply-To': providerId, References: providerId } : {}
+}
+
+/** Lets mail programs show their own unsubscribe button. The second header makes it work with one click. */
+const optOutHeaders = (kind: MailKind, link: string): Record<string, string> =>
+  kind === 'transactional'
+    ? {}
+    : { 'List-Unsubscribe': `<${link}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+
+/**
+ * Sends one approved message. Every rule is checked again here, because days may lie between the
+ * approval and this moment.
+ */
+export const sendMessage = (
+  context: MailsContext,
+  payload: Payload,
+  { id, actor, now = new Date() }: { id: DocID; actor: Actor; now?: Date }
+) =>
+  locked(payload, id, async (message) => {
+    assertStatus(message, ['approved'])
+
+    const block = async (problems: string[]): Promise<never> => {
+      await update(payload, id, { status: 'failed', error: problems.join(' ') })
+      throw new MailBlockedError(problems)
+    }
+
+    const loaded = await loadParties(context, payload, message)
+    if ('problems' in loaded) return block(loaded.problems)
+    const { contact, sender } = loaded.parties
+    const { kind, to, subject, html, text, brand } = message
+    if (!kind || !to || !subject || !html || !text || !brand) return block(['The approved mail is not complete.'])
+
+    if (!context.brands[brand]) return block([`The brand "${brand}" is not in the config.`])
+
+    const emailHash = hashEmail(context.secret, to)
+    const link = optOutUrl(context, contact.language, { test: false, contact: contact.id, emailHash })
+    const problems = [
+      ...(await checkRules(context, payload, loaded.parties, { kind, brand }, now)),
+      // again, since the config or the contact's language may differ from when it was approved
+      ...identityProblems({ html, text }, { kind, brand: context.brands[brand], optOutUrl: link })
+    ]
+    if (normalizeEmail(contact.email) !== to) problems.push('The address of the contact changed since the approval.')
+    if (problems.length > 0) return block(problems)
+
+    if (message.sendAfter && new Date(message.sendAfter) > now) {
+      throw new NotNowError(`This mail is due on ${message.sendAfter}.`)
+    }
+    const wait = capacityProblem({ kind, sender, ...(await latestAttempts(payload, message.sender, now)), now })
+    if (wait) throw new NotNowError(wait)
+
+    const mail: OutgoingMail = {
+      from: sender.from,
+      to,
+      replyTo: sender.replyTo,
+      subject,
+      html,
+      text,
+      headers: { ...optOutHeaders(kind, link), ...(await threadHeaders(payload, message)) },
+      idempotencyKey: `${MESSAGES}-${id}-${message.updatedAt}`
+    }
+
+    // both written before the call: a crash now leaves `sending`, which nothing sends again
+    const log = await payload.create({
+      collection: LOG,
+      data: {
+        type: 'message', at: now.toISOString(), sender: message.sender, kind, message: id, contact: contact.id,
+        recipientHash: emailHash, by: actor?.email, outcome: 'started'
+      }
+    })
+    await update(payload, id, { status: 'sending' })
+
+    let providerId: string
+    try {
+      providerId = (await deliver(sender, mail)).id
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      await payload.update({ collection: LOG, id: log.id, data: { outcome: 'failed', error: reason } })
+      await update(payload, id, { status: 'failed', error: reason })
+      if (error instanceof RecipientRejectedError) {
+        await payload.update({ collection: CONTACTS, id: contact.id, data: { status: 'bounced' } })
+      }
+      throw new SendFailedError(reason)
+    }
+
+    await update(payload, id, { status: 'sent', sentAt: now.toISOString(), providerId })
+    await payload.update({ collection: LOG, id: log.id, data: { outcome: 'sent', providerId } })
+    await createFollowUp(payload, loaded.parties, now)
+  })
+
+/**
+ * Sends the message as it stands to the person testing it, or to a listed test address. The rules on
+ * the contact do not apply, since the contact gets nothing; missing values and the transport do.
+ */
+export const sendTest = async (
+  context: MailsContext,
+  payload: Payload,
+  { id, to, actor, now = new Date() }: { id: DocID; to?: unknown; actor: Actor; now?: Date }
+): Promise<{ to: string }> => {
+  const allowed = [actor?.email, ...context.testRecipients].flatMap((email) => (email ? [normalizeEmail(email)] : []))
+  const recipient = typeof to === 'string' && to.trim() ? normalizeEmail(to) : allowed[0]
+  if (!recipient || !allowed.includes(recipient)) {
+    throw new APIError('A test may only go to your own address or one in `testRecipients`.', 403, undefined, true)
+  }
+
+  const message = await loadMessage(payload, id)
+  const parties = await partiesOrThrow(context, payload, message)
+  const prepared = await renderMessage(context, payload, parties, { test: true })
+  if (!('html' in prepared)) throw new MailBlockedError(prepared.problems)
+
+  const { sender, contact } = parties
+  const { kind, subject, html, text } = prepared
+  const problems = [...transportProblems(kind, sender), ...prepared.problems]
+  if (problems.length > 0) throw new MailBlockedError(problems)
+
+  const log = await payload.create({
+    collection: LOG,
+    data: {
+      type: 'test', at: now.toISOString(), sender: message.sender, kind, message: id, to: recipient,
+      by: actor?.email, outcome: 'started'
+    }
+  })
+  try {
+    const { id: providerId } = await deliver(sender, {
+      from: sender.from,
+      to: recipient,
+      replyTo: sender.replyTo,
+      subject: `[Test] ${subject}`,
+      html,
+      text,
+      headers: optOutHeaders(kind, optOutUrl(context, contact.language, { test: true })),
+      idempotencyKey: `${LOG}-${log.id}`
+    })
+    await payload.update({ collection: LOG, id: log.id, data: { outcome: 'sent', providerId } })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    await payload.update({ collection: LOG, id: log.id, data: { outcome: 'failed', error: reason } })
+    throw new SendFailedError(reason)
+  }
+  return { to: recipient }
+}
+
+/**
+ * Sends the approved messages that are due, oldest approval first, as far as caps and spacing allow.
+ * For cold mail that is at most one per sender and run.
+ */
+export const sendDue = async (context: MailsContext, payload: Payload, now = new Date()) => {
+  const { docs } = await payload.find({
+    collection: MESSAGES,
+    where: {
+      and: [
+        { status: { equals: 'approved' } },
+        { or: [{ sendAfter: { exists: false } }, { sendAfter: { less_than_equal: now.toISOString() } }] }
+      ]
+    },
+    sort: 'approvedAt',
+    pagination: false,
+    depth: 0,
+    select: {}
+  })
+
+  const result = { sent: 0, failed: 0, waiting: 0 }
+  for (const { id } of docs) {
+    try {
+      await sendMessage(context, payload, { id, actor: null, now })
+      result.sent++
+    } catch (error) {
+      // both are kept on the message and in the log; anything else is a fault and stops the job
+      if (error instanceof MailBlockedError || error instanceof SendFailedError) result.failed++
+      else if (error instanceof NotNowError || error instanceof ConflictError) result.waiting++
+      else throw error
+    }
+  }
+  return result
+}

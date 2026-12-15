@@ -1,0 +1,141 @@
+import type { Config } from 'payload'
+
+import { canAccessAdmin } from './access'
+import { PACKAGE_NAME } from './constants'
+import { BUILT_IN_LABELS } from './labels'
+import { DEFAULT_COUNTRIES } from './rules'
+import type { Brand, CountryRule, Labels, MailsAccess, MailsPluginOptions, Sender } from './types'
+
+export type Language = { code: string; label: string }
+
+/** The checked options, shared by the collections, the endpoints and the job through closures. */
+export type MailsContext = {
+  secret: string
+  /** Origin plus the API route, without a trailing slash. */
+  apiURL: string
+  serverURL: string
+  languages: Language[]
+  brands: Record<string, Brand>
+  senders: Record<string, Sender>
+  countries: Record<string, CountryRule>
+  coldPauseDays: number
+  mediaCollection?: string
+  labels: Record<string, Labels>
+  testRecipients: string[]
+  access: { read: MailsAccess; edit: MailsAccess; send: MailsAccess }
+}
+
+const fail = (message: string): never => {
+  throw new Error(`[${PACKAGE_NAME}] ${message}`)
+}
+
+const isLoopback = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+
+const checkURL = (name: string, url: string) => {
+  if (!URL.canParse(url)) fail(`\`${name}\` is not an absolute URL: "${url}".`)
+  const { protocol, hostname } = new URL(url)
+  if (protocol !== 'https:' && !(protocol === 'http:' && isLoopback(hostname))) {
+    fail(`\`${name}\` must use https: "${url}".`)
+  }
+}
+
+const readLanguages = (config: Config, locale?: string): Language[] => {
+  if (!config.localization) {
+    return locale
+      ? [{ code: locale, label: locale.toUpperCase() }]
+      : fail('set `locale`, the language of the mails; the Payload config has no `localization`.')
+  }
+  return config.localization.locales.map((entry) => {
+    if (typeof entry === 'string') return { code: entry, label: entry.toUpperCase() }
+    return { code: entry.code, label: typeof entry.label === 'string' ? entry.label : entry.code.toUpperCase() }
+  })
+}
+
+const readLabels = (languages: Language[], own: MailsPluginOptions['labels'] = {}) =>
+  Object.fromEntries(
+    languages.map(({ code }) => {
+      const labels = { ...BUILT_IN_LABELS[code], ...own[code] }
+      const missing = Object.keys(BUILT_IN_LABELS.en).filter((key) => !labels[key as keyof Labels]?.trim())
+      if (missing.length > 0) fail(`\`labels.${code}\` lacks ${missing.join(', ')}; "${code}" is not built in.`)
+      return [code, labels as Labels]
+    })
+  )
+
+const checkBrand = (key: string, brand: Brand) => {
+  for (const field of ['name', 'company', 'postalAddress'] as const) {
+    if (!brand[field]?.trim()) fail(`\`brands.${key}.${field}\` is empty; each mail has to show who sends it.`)
+  }
+  if (brand.websiteUrl) checkURL(`brands.${key}.websiteUrl`, brand.websiteUrl)
+  if (brand.privacyUrl) checkURL(`brands.${key}.privacyUrl`, brand.privacyUrl)
+  if (brand.logo) checkURL(`brands.${key}.logo.url`, brand.logo.url)
+  if (brand.fonts?.cssUrl) checkURL(`brands.${key}.fonts.cssUrl`, brand.fonts.cssUrl)
+}
+
+const checkSender = (key: string, sender: Sender, brands: Record<string, Brand>) => {
+  if (!brands[sender.brand]) fail(`\`senders.${key}.brand\` is "${sender.brand}", which is not in \`brands\`.`)
+  if (!sender.from?.name?.trim()) fail(`\`senders.${key}.from.name\` is empty.`)
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender.from.email ?? '')) {
+    fail(`\`senders.${key}.from.email\` is not an address: "${sender.from.email}".`)
+  }
+  if (/[\r\n]/.test(sender.from.name)) fail(`\`senders.${key}.from.name\` has a line break.`)
+  if (!Number.isInteger(sender.dailyCap) || sender.dailyCap < 1) {
+    fail(`\`senders.${key}.dailyCap\` must be a whole number from 1.`)
+  }
+  if (sender.transport.kinds.includes('cold') && !(Number(sender.coldSpacingMinutes) > 0)) {
+    fail(`\`senders.${key}.coldSpacingMinutes\` is required: its transport carries cold mail.`)
+  }
+}
+
+const checkCountries = (countries: Record<string, CountryRule>) => {
+  for (const [code, rule] of Object.entries(countries)) {
+    if (!/^[A-Z]{2}$/.test(code)) fail(`\`countries.${code}\`: use the two-letter ISO code in capitals.`)
+    if (!Array.isArray(rule.cold)) fail(`\`countries.${code}.cold\` must be a list of bases.`)
+    if ((rule.cold as readonly string[]).includes('none')) fail(`\`countries.${code}.cold\` cannot contain "none".`)
+  }
+}
+
+/** Checks everything that can be wrong at start, so a bad setup stops the app instead of a mail. */
+export const resolveOptions = (options: MailsPluginOptions, config: Config): MailsContext => {
+  if (!options.secret || options.secret.length < 32) fail('`secret` must have at least 32 characters.')
+
+  const serverURL = (options.serverURL || config.serverURL || '').replace(/\/+$/, '')
+  if (!serverURL) fail('set `serverURL`, here or in the Payload config; opt-out links need it.')
+  checkURL('serverURL', serverURL)
+
+  if (Object.keys(options.brands ?? {}).length === 0) fail('`brands` is empty.')
+  if (Object.keys(options.senders ?? {}).length === 0) fail('`senders` is empty.')
+  for (const [key, brand] of Object.entries(options.brands)) checkBrand(key, brand)
+  for (const [key, sender] of Object.entries(options.senders)) checkSender(key, sender, options.brands)
+
+  const countries = { ...DEFAULT_COUNTRIES, ...options.countries }
+  checkCountries(countries)
+
+  const coldPauseDays = options.coldPauseDays ?? 90
+  if (!(coldPauseDays >= 0)) fail('`coldPauseDays` must be a number from 0.')
+
+  const { mediaCollection } = options
+  if (mediaCollection && !config.collections?.some(({ slug, upload }) => slug === mediaCollection && upload)) {
+    fail(`\`mediaCollection\` is "${mediaCollection}", which is not an upload collection of this config.`)
+  }
+
+  const languages = readLanguages(config, options.locale)
+
+  return {
+    secret: options.secret,
+    serverURL,
+    apiURL: `${serverURL}${config.routes?.api ?? '/api'}`,
+    languages,
+    brands: options.brands,
+    senders: options.senders,
+    countries,
+    coldPauseDays,
+    mediaCollection,
+    labels: readLabels(languages, options.labels),
+    testRecipients: options.testRecipients ?? [],
+    access: {
+      read: options.access?.read ?? canAccessAdmin,
+      edit: options.access?.edit ?? canAccessAdmin,
+      send: options.access?.send ?? canAccessAdmin
+    }
+  }
+}

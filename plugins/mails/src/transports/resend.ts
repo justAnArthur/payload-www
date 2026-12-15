@@ -1,0 +1,41 @@
+import { PACKAGE_NAME } from '../constants'
+import type { MailTransport } from '../types'
+
+/**
+ * Sends through Resend. It never carries cold mail: Resend's acceptable use policy wants an opt-in
+ * from every recipient, also where the law does not (https://resend.com/legal/acceptable-use).
+ */
+export const resendTransport = ({ apiKey }: { apiKey: string }): MailTransport => {
+  if (!apiKey?.trim()) throw new Error(`[${PACKAGE_NAME}] resendTransport: \`apiKey\` is empty.`)
+
+  return {
+    name: 'resend',
+    kinds: ['transactional', 'marketing'],
+    send: async ({ from, to, replyTo, subject, html, text, headers, idempotencyKey }) => {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+          'idempotency-key': idempotencyKey
+        },
+        body: JSON.stringify({
+          from: `"${from.name.replace(/["\\]/g, '')}" <${from.email}>`,
+          to: [to],
+          reply_to: replyTo,
+          subject,
+          html,
+          text,
+          headers
+        }),
+        signal: AbortSignal.timeout(60_000)
+      })
+
+      if (!response.ok) throw new Error(`Resend answered ${response.status}: ${await response.text()}`)
+
+      const { id } = (await response.json()) as { id?: string }
+      if (!id) throw new Error('Resend accepted the request but returned no mail id.')
+      return { id }
+    }
+  }
+}

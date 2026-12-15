@@ -1,0 +1,143 @@
+import type { PayloadRequest } from 'payload'
+
+export const MAIL_KINDS = ['transactional', 'marketing', 'cold'] as const
+export type MailKind = (typeof MAIL_KINDS)[number]
+
+/** Why this person may be contacted. `none` is never enough. */
+export const CONTACT_BASES = ['optedIn', 'customer', 'published', 'none'] as const
+export type ContactBasis = (typeof CONTACT_BASES)[number]
+
+export const CONTACT_STATUSES = ['active', 'optedOut', 'bounced'] as const
+export type ContactStatus = (typeof CONTACT_STATUSES)[number]
+
+export const MESSAGE_STATUSES = ['draft', 'approved', 'sending', 'sent', 'failed', 'cancelled'] as const
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
+
+export type DocID = number | string
+
+export type OutgoingMail = {
+  from: { name: string; email: string }
+  to: string
+  replyTo?: string
+  subject: string
+  html: string
+  text: string
+  headers: Record<string, string>
+  /** Stable per message, for providers that drop repeated requests. */
+  idempotencyKey: string
+}
+
+export type MailTransport = {
+  name: string
+  /** The kinds this transport may carry. Anything else is refused before `send` is called. */
+  kinds: readonly MailKind[]
+  /**
+   * Resolves once the provider or server accepted the mail, with its message id. Rejects otherwise;
+   * with a `RecipientRejectedError` when the address itself does not exist.
+   */
+  send: (mail: OutgoingMail) => Promise<{ id: string }>
+}
+
+export type BrandColors = {
+  background: string
+  card: string
+  border: string
+  text: string
+  muted: string
+  accent: string
+  button: string
+  buttonText: string
+}
+
+export type Brand = {
+  /** Shown as a wordmark when there is no logo. */
+  name: string
+  /** Legal name of the sender, shown in each mail. */
+  company: string
+  /** Postal address of the sender, shown in each mail. */
+  postalAddress: string
+  websiteUrl?: string
+  privacyUrl?: string
+  /** A PNG, JPEG or GIF at an absolute URL; SVG and WebP do not show in every mail client. */
+  logo?: { url: string; alt: string; width: number; height: number }
+  colors?: Partial<BrandColors>
+  fonts?: {
+    /** CSS font stacks. End them with a font each system has. */
+    heading?: string
+    body?: string
+    /** Stylesheet with the web fonts, for the clients that load them. */
+    cssUrl?: string
+  }
+}
+
+export type Sender = {
+  /** Key of the brand this sender writes for. A mail of another brand is refused. */
+  brand: string
+  from: { name: string; email: string }
+  replyTo?: string
+  transport: MailTransport
+  /** Most mails in any 24 hours, test sends not counted. */
+  dailyCap: number
+  /** Least time between two cold mails. Required when the transport carries cold mail. */
+  coldSpacingMinutes?: number
+}
+
+/** The bases on which a cold mail may go to this country. An empty list blocks cold mail. */
+export type CountryRule = { cold: readonly Exclude<ContactBasis, 'none'>[] }
+
+/** Texts the recipient sees that are not part of a mail's design. */
+export type Labels = {
+  optOutHint: string
+  optOut: string
+  privacy: string
+  source: string
+  optOutTitle: string
+  optOutQuestion: string
+  optOutButton: string
+  optOutDone: string
+  optOutInvalid: string
+  optOutTest: string
+}
+
+export type MailsAccess = (args: { req: PayloadRequest }) => boolean | Promise<boolean>
+
+export type MailsPluginOptions = {
+  /**
+   * Signs opt-out links and keys the suppression list. At least 32 characters. Keep it for good:
+   * with another secret the links in mails already sent stop working and the list no longer matches.
+   */
+  secret: string
+  /** Public origin for links in mails, e.g. `https://example.com`. Defaults to the config's `serverURL`. */
+  serverURL?: string
+  /** Language of the mails. Required when the config has no `localization`, which otherwise decides. */
+  locale?: string
+  brands: Record<string, Brand>
+  senders: Record<string, Sender>
+  /** Merged over the defaults, which block cold mail to DE, AT and CZ. A country without a rule is blocked. */
+  countries?: Record<string, CountryRule>
+  /** A contact who got a cold mail gets no other one, except its follow-up, for this long. Default 90. */
+  coldPauseDays?: number
+  /** Slug of the upload collection image blocks can pick from. Without it they take a URL. */
+  mediaCollection?: string
+  /** Texts per language. `en`, `sk`, `cs`, `de` and `uk` are built in. */
+  labels?: Record<string, Partial<Labels>>
+  /** Addresses a test may go to, besides the address of the user who sends it. */
+  testRecipients?: string[]
+  /** Who may do what. Each defaults to the users who can open the admin. */
+  access?: {
+    /** See mails, contacts, messages and the log. */
+    read?: MailsAccess
+    /** Change mails, contacts and drafts, and send tests. */
+    edit?: MailsAccess
+    /** Approve, send, cancel, and lift a suppression. */
+    send?: MailsAccess
+  }
+  /**
+   * Adds a job that sends approved mails as caps and spacing allow. Without it a person sends each
+   * one by hand. The host has to run the queue (`jobs.autoRun` or a cron on `/api/payload-jobs/run`).
+   */
+  schedule?: { cron: string; queue: string }
+}
+
+export type FindingRow = { title?: string; observed?: string; sourceName?: string; sourceUrl?: string }
+export type KeyValueRow = { key?: string; value?: string }

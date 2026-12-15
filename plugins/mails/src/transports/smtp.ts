@@ -1,0 +1,82 @@
+import { createTransport } from 'nodemailer'
+
+import { PACKAGE_NAME } from '../constants'
+import { RecipientRejectedError } from '../errors'
+import type { MailKind, MailTransport } from '../types'
+
+/**
+ * Bulk-mail services that also take SMTP. Cold mail goes one by one from a normal mailbox, never
+ * through one of these: Resend bans it outright, and the rest are built for opted-in lists.
+ */
+const RELAYS = [
+  'amazonaws.com', 'brevo.com', 'elasticemail.com', 'mailgun.org', 'mailjet.com', 'mandrillapp.com',
+  'postmarkapp.com', 'resend.com', 'sendgrid.net', 'sendinblue.com', 'smtp2go.com', 'sparkpostmail.com'
+]
+
+const LOOPBACK = ['localhost', '127.0.0.1', '::1']
+
+export type SmtpOptions = {
+  host: string
+  port: number
+  /** Required, except for a catcher on this machine. */
+  auth?:
+    | { user: string; pass: string }
+    | { type: 'OAuth2'; user: string; clientId: string; clientSecret: string; refreshToken: string }
+}
+
+type SmtpError = Error & { responseCode?: number; response?: string }
+
+/**
+ * Sends through a mailbox's own SMTP server. The connection is always encrypted (TLS from the start on
+ * port 465, STARTTLS on the others) and the certificate checked, except on this machine.
+ */
+export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport => {
+  const server = host?.trim().toLowerCase().replace(/\.$/, '')
+  if (!server) throw new Error(`[${PACKAGE_NAME}] smtpTransport: \`host\` is empty.`)
+  if (!Number.isInteger(port) || port < 1) throw new Error(`[${PACKAGE_NAME}] smtpTransport: \`port\` is not a port.`)
+
+  const local = LOOPBACK.includes(server)
+  if (!local && !(auth && Object.values(auth).every(Boolean))) {
+    throw new Error(`[${PACKAGE_NAME}] smtpTransport: \`auth\` for ${server} is missing or has an empty value.`)
+  }
+
+  const relay = RELAYS.some((domain) => server === domain || server.endsWith(`.${domain}`))
+  const kinds: readonly MailKind[] = relay ? ['transactional', 'marketing'] : ['transactional', 'marketing', 'cold']
+
+  const transporter = createTransport({
+    host: server,
+    port,
+    secure: port === 465,
+    requireTLS: !local && port !== 465,
+    auth,
+    connectionTimeout: 30_000,
+    greetingTimeout: 30_000,
+    socketTimeout: 60_000
+  })
+
+  return {
+    name: `smtp ${server}`,
+    kinds,
+    send: async ({ from, to, replyTo, subject, html, text, headers }) => {
+      try {
+        const { messageId } = await transporter.sendMail({
+          from: { name: from.name, address: from.email },
+          to,
+          replyTo,
+          subject,
+          html,
+          text,
+          headers
+        })
+        return { id: messageId }
+      } catch (error) {
+        const { responseCode, response = '' } = error as SmtpError
+        // 5.1.x: the mailbox or domain does not exist. Other 5xx are refusals of this mail or sender.
+        if (responseCode && responseCode >= 500 && /\b5\.1\.\d+\b/.test(response)) {
+          throw new RecipientRejectedError(response, { cause: error })
+        }
+        throw error
+      }
+    }
+  }
+}
