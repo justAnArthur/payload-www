@@ -33,15 +33,22 @@ const fail = (message: string): never => {
 /** Two senders on one mailbox would each have their own cap, so it would send twice as much. */
 const checkMailboxes = (senders: Record<string, Sender>) => {
   const seen = new Map<string, string>()
-  for (const [key, { from, transport }] of Object.entries(senders)) {
-    if (!transport.kinds.includes('cold')) continue
-    // by the mailbox too: an alias as the sender is still the same mailbox
-    for (const identity of [`from ${from.email.trim().toLowerCase()}`, transport.mailbox && `through ${transport.mailbox}`]) {
-      if (!identity) continue
-      const other = seen.get(identity)
-      if (other) fail(`\`senders.${other}\` and \`senders.${key}\` both send cold mail ${identity}; make it one sender with a list in \`brand\`.`)
-      seen.set(identity, key)
+  const claim = (key: string, identity: string) => {
+    const other = seen.get(identity)
+    if (other) {
+      fail(`\`senders.${other}\` and \`senders.${key}\` both send ${identity}, so each would have a cap of its own. Keep one `
+        + 'of them, with one `from`; it can write for several brands, with a list in `brand`.')
     }
+    seen.set(identity, key)
+  }
+  for (const [key, { from, transport }] of Object.entries(senders)) {
+    if (transport.mailbox) claim(key, `through ${transport.mailbox}`)
+    if (!transport.kinds.includes('cold')) continue
+    if (!transport.mailbox && transport.mailbox !== null) {
+      fail(`\`senders.${key}.transport.mailbox\` is missing. Its transport carries cold mail, so name the mailbox; \`null\` is for a `
+        + 'mail catcher on this machine.')
+    }
+    claim(key, `cold mail from ${from.email.trim().toLowerCase()}`)
   }
 }
 

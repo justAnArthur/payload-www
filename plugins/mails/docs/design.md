@@ -52,6 +52,9 @@ State fields are written straight to the database, field by field. Payload's own
 document as it was read, so an edit that overlaps a send would otherwise set `sent` back to `approved`;
 the collection's hook drops these fields from every ordinary write, duplicates included.
 
+A mailbox has one sender, because cap and spacing are the sender's. A transport that carries cold mail has to name
+its mailbox, and two senders on one mailbox stop the app. `null` is for a mail catcher on this machine.
+
 The lock is an insert on a unique column, the one operation that is atomic on every Payload database.
 The cap is a rolling 24 hours, so it needs no time zone and cannot be doubled around midnight.
 
@@ -69,6 +72,12 @@ included. Either way the language is frozen at approval, and a contact whose lan
 
 The preview is written into a frame with `srcdoc`. A preview page under the API route would need the host to let
 it be framed and run a script, which a strict Content-Security-Policy does not.
+
+An approval is for what was seen, images included. The browser of the approver is the wrong one to load them: it
+sends its cookies, so it shows images the recipient cannot open, and a strict policy blocks other hosts. So the
+server fetches each image signed out, the panel shows those bytes as `data:`, and the approval endpoint makes the
+same check itself. The server connects only to public addresses, checked on the very connection, and to its own
+origin, so a mail cannot be used to look into its network. An image can still change after the approval.
 
 ## Opt-out
 

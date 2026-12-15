@@ -30,6 +30,7 @@ export const fakeTransport = (kinds: MailKind[] = ['transactional', 'marketing',
   const transport: MailTransport = {
     name: 'fake',
     kinds,
+    mailbox: null,
     send: async (mail) => {
       if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay))
       if (state.fail) {

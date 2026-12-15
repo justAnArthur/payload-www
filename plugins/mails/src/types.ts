@@ -32,8 +32,11 @@ export type MailTransport = {
   name: string
   /** The kinds this transport may carry. Anything else is refused before `send` is called. */
   kinds: readonly MailKind[]
-  /** Which mailbox it sends from, e.g. server and user. Two senders of cold mail may not share one. */
-  mailbox?: string
+  /**
+   * Which mailbox it sends from, e.g. server and user. Each has one sender, because the cap is the sender's.
+   * Required when it carries cold mail. `null` says that there is none: a mail catcher on this machine.
+   */
+  mailbox?: string | null
   /**
    * Resolves once the provider or server accepted the mail, with its message id. Rejects otherwise;
    * with a `RecipientRejectedError` when the address itself does not exist.

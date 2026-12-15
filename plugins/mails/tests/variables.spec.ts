@@ -6,7 +6,7 @@ import { brand } from './app'
 const scope: Scope = {
   contact: { name: ' Jana ', site: 'studio.example', company: '', fields: [{ key: 'greeting', value: 'Dobrý deň' }] },
   values: [
-    { key: 'url', value: 'https://norma.example/r/1?x=a b' },
+    { key: 'url', value: 'https://acme.example/r/1?x=a b' },
     { key: 'script', value: 'javascript:alert(1)' },
     { key: 'nested', value: 'see {{contact.name}}' },
     { key: 'single', value: 'Hi {firstname}' }
@@ -56,12 +56,12 @@ describe('variables', () => {
   })
 
   it('takes a link from a value as it is, and escapes a value inside a link', () => {
-    expect(run('url', '{{values.url}}').result).toBe('https://norma.example/r/1?x=a b')
+    expect(run('url', '{{values.url}}').result).toBe('https://acme.example/r/1?x=a b')
     expect(run('url', 'https://x.example/?q={{values.url}}').result)
-      .toBe('https://x.example/?q=https%3A%2F%2Fnorma.example%2Fr%2F1%3Fx%3Da%20b')
+      .toBe('https://x.example/?q=https%3A%2F%2Facme.example%2Fr%2F1%3Fx%3Da%20b')
   })
 
-  it.each(['{{values.script}}', '/relative', 'norma.example', 'data:text/html,x'])('refuses the link %s', (url) => {
+  it.each(['{{values.script}}', '/relative', 'acme.example', 'data:text/html,x'])('refuses the link %s', (url) => {
     expect(run('url', url).problems[0]).toContain('is not a full link')
   })
 

@@ -24,6 +24,10 @@ export type SmtpOptions = {
     | { type: 'OAuth2'; user: string; clientId: string; clientSecret: string; refreshToken: string }
 }
 
+/** Gmail has two names for its server and for its addresses. */
+const mailboxOf = (server: string, user: string) =>
+  `${server} as ${user.trim().toLowerCase()}`.replaceAll('googlemail.com', 'gmail.com')
+
 type SmtpError = Error & { responseCode?: number; response?: string }
 
 /**
@@ -57,7 +61,7 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
   return {
     name: `smtp ${server}`,
     kinds,
-    mailbox: auth && `${server} as ${auth.user.trim().toLowerCase()}`,
+    mailbox: auth ? mailboxOf(server, auth.user) : null,
     send: async ({ kind, from, to, replyTo, subject, html, text, headers }) => {
       if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
 

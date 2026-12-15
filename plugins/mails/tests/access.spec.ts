@@ -68,6 +68,13 @@ describe('endpoints', () => {
     expect(json.html).toContain('&lt;b&gt;{{contact.name}}&lt;/b&gt;')
   })
 
+  it('images are fetched only for readers', async () => {
+    for (const who of everybody) {
+      const { status } = await app.request('POST', '/mails/images', { token: who && tokens[who], body: { url: 'data:,x' } })
+      expect(status, who).toBe(who && ['viewer', 'editor', 'boss'].includes(who) ? 200 : 403)
+    }
+  })
+
   it('answers a broken body with 400', async () => {
     expect((await app.request('POST', `/mail-messages/${message}/test`, { token: tokens.boss, body: null })).status).toBe(400)
   })

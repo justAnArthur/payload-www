@@ -84,7 +84,8 @@ complaints do not hurt your main one. For Google Workspace:
 The certificate is always checked. Credentials may only be left out for a catcher on `localhost`. Hosts of
 bulk-mail services (SES, Mailgun, SendGrid, Brevo and others) do not carry cold mail.
 
-To write your own transport, return `{ name, kinds, mailbox, send }` (type `MailTransport`). Throw
+To write your own transport, return `{ name, kinds, mailbox, send }` (type `MailTransport`).
+`mailbox` names the account it sends from, e.g. server and user, and is required when `kinds` has `cold`. Throw
 `RecipientRejectedError` when the address does not exist, and the contact is marked as bounced.
 
 ## Using it
@@ -120,6 +121,12 @@ check no schema, such as MongoDB, do not stop you when you forget it.
 
 A code needs its own `labels` unless it is built in as it is: `en-US` does not use the texts of `en`. A mail is
 also refused when the language of its contact changed after the approval.
+
+### A privacy page per language
+
+`privacyUrl` of a brand is one address, or one for each language of the mails:
+`privacyUrl: { en: 'https://acme.example/privacy', sk: 'https://acme.example/sk/privacy' }`. A language without
+one stops the app.
 
 ### Your own opt-out page
 
@@ -159,9 +166,10 @@ await optOut(payload, token) // the same answer, and takes the contact off
   without a country. The rules are yours to set; this package is not legal advice.
 - An address that got a cold mail gets no other one for `coldPauseDays` (90), except the one follow-up.
 - `dailyCap` counts each attempt in the last 24 hours. `coldSpacingMinutes` is the least time between two
-  cold mails of a sender. A mailbox that writes for several brands is one sender with a list,
-  `brand: ['acme', 'other']`; two senders of cold mail with one address or one SMTP user are refused at
-  start.
+  cold mails of a sender. Both are counted per sender, so a mailbox has one sender with one `from`; it can write
+  for several brands with a list, `brand: ['acme', 'other']`. Two senders on one SMTP server and user, or two
+  with cold mail from one address, are refused at start. The same mailbox under a server name of its own, such
+  as a relay, is not recognised.
 - Marketing and cold mails always carry the company, its address, an opt-out link and the
   `List-Unsubscribe` headers.
 - Deleting a contact deletes its messages. The log and, after an opt-out, a keyed hash of the address stay.
@@ -212,8 +220,11 @@ people than `access.edit` if somebody other than the writer should approve.
 - **A failed message** can still have been delivered, for example after a timeout. Check before you reopen it.
 - **A bounced contact** can be made active again once its address is corrected.
 - **Bounces that come back later** as a mail, and answers, are not read. Mark them by hand.
-- Use PNG, JPEG or GIF images. One that does not load in the panel, for example because the app's
-  Content-Security-Policy blocks its host, is reported, and the message cannot be approved there.
+- **Images** have to be PNG, JPEG or GIF, at most 3 MB, and open to everybody. For the preview and before an
+  approval the server fetches each one without being signed in, as the recipient's mail program will, and the
+  panel shows those bytes. An image that needs a sign-in, does not load within 10 seconds or sits at a private
+  address blocks the approval, with the reason. Only `serverURL` itself may be at a private address.
+- The panel shows images as `data:`. A Content-Security-Policy for the admin has to allow `img-src data:`.
 
 ## Later
 

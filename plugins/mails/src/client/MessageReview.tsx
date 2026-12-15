@@ -3,11 +3,11 @@
 import { Button, toast, useConfig, useDocumentInfo, useFormModified } from '@payloadcms/ui'
 import { type CSSProperties, useEffect, useState } from 'react'
 
-import { MESSAGES } from '../constants'
+import { MAILS, MESSAGES } from '../constants'
 import type { Review } from '../send/actions'
 import type { MessageStatus } from '../types'
 import { readError } from './readError'
-import { describeMissing, useImages } from './useImages'
+import { useImages } from './useImages'
 
 const ACTIONS: { name: string; label: string; done: string; on: MessageStatus[]; confirm?: string }[] = [
   { name: 'test', label: 'Send a test to me', done: 'The test is on its way to you.', on: ['draft', 'approved'] },
@@ -28,7 +28,7 @@ export const MessageReview = () => {
   const [review, setReview] = useState<Review>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const images = useImages(review?.html)
+  const images = useImages(review?.html, `${config.routes.api}/${MAILS}/images`)
 
   const base = `${config.routes.api}/${MESSAGES}/${id}`
 
@@ -54,9 +54,9 @@ export const MessageReview = () => {
   if (error) return <p role="alert">{error}</p>
   if (!review) return <p>Loading the mail…</p>
 
-  const problems = [...review.problems, ...(review.status === 'draft' ? images.missing.map(describeMissing) : [])]
+  const problems = [...review.problems, ...(review.status === 'draft' ? images.problems : [])]
   // an approval is for what was seen, the images included
-  const approvable = Boolean(review.hash) && images.checked && images.missing.length === 0
+  const approvable = Boolean(review.hash) && images.checked && images.problems.length === 0
 
   const run = async ({ name, done, confirm }: (typeof ACTIONS)[number]) => {
     if (confirm && !window.confirm(confirm)) return
@@ -84,6 +84,8 @@ export const MessageReview = () => {
       <h3 style={{ margin: 0 }}>Result for this contact</h3>
 
       {modified && <p role="status">You have unsaved changes. Save them to see the new result.</p>}
+
+      {review.html && !images.checked && <p role="status">Checking the images…</p>}
 
       {problems.length > 0 && (
         <div style={{ ...box, background: 'var(--theme-warning-50)' }}>
@@ -118,7 +120,7 @@ export const MessageReview = () => {
             <div>Subject: <strong>{review.subject}</strong></div>
           </div>
           {/* no scripts and no access to the admin, whatever the mail contains */}
-          <iframe sandbox="" srcDoc={review.html} title="Mail" style={{ ...box, padding: 0, width: '100%', height: 720 }} />
+          <iframe sandbox="" srcDoc={images.shown ?? ''} title="Mail" style={{ ...box, padding: 0, width: '100%', height: 720 }} />
           <details>
             <summary>Text version</summary>
             <pre style={{ ...box, whiteSpace: 'pre-wrap' }}>{review.text}</pre>

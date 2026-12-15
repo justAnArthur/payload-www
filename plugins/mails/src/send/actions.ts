@@ -7,6 +7,7 @@ import type { MailsContext } from '../options'
 import { addWorkingDays, capacityProblem, transportProblems } from '../rules'
 import { hashContent, hashEmail, normalizeEmail } from '../token'
 import type { DocID, MailKind, MessageStatus, OutgoingMail, Sender } from '../types'
+import { imageProblems } from './images'
 import { STALE_AFTER, withLock } from './lock'
 import { identityProblems } from '../render/renderMail'
 import { checkRules, loadMessage, loadParties, type MessageDoc, optOutLinks, type Parties, renderMessage } from './prepare'
@@ -128,6 +129,8 @@ export const approveMessage = (
     ]
     if (problems.length > 0) throw new MailBlockedError(problems)
     if (hash !== prepared.hash) throw new ConflictError('The mail changed since you saw it. Look at it again.')
+    const unseen = await imageProblems(context, prepared.images)
+    if (unseen.length > 0) throw new MailBlockedError(unseen)
 
     await writeState(payload, id, {
       status: 'approved',

@@ -33,7 +33,15 @@ export type RenderMailArgs = {
   design?: boolean
 }
 
-export type RenderedMail = { subject: string; html: string; text: string; problems: string[]; open: string[] }
+export type RenderedMail = {
+  subject: string
+  html: string
+  text: string
+  problems: string[]
+  open: string[]
+  /** The addresses of its images. */
+  images: string[]
+}
 
 type BlockContext = {
   interpolate: Interpolator
@@ -41,6 +49,7 @@ type BlockContext = {
   labels: Labels
   findings: FindingRow[]
   mediaUrl: RenderMailArgs['mediaUrl']
+  images: Set<string>
   /** The text version has no layout, so what only makes sense in columns is written differently. */
   forText: boolean
 }
@@ -99,17 +108,19 @@ const ButtonBlock = (block: MailBlock, { interpolate, theme: { body, colors } }:
   </Table>
 )
 
-const ImageBlock = async (block: MailBlock, { interpolate, mediaUrl }: BlockContext, where: string) => {
+const ImageBlock = async (block: MailBlock, { interpolate, mediaUrl, images }: BlockContext, where: string) => {
   const media = block.media as DocID | { id: DocID } | null | undefined
   const id = media && typeof media === 'object' ? media.id : media
   const picked = id ? await mediaUrl(id) : null
   if (id && !picked) interpolate.problems.push(`${where}: the file does not exist any more.`)
 
   const width = block.width as number | undefined
+  const src = picked ?? interpolate.url(block.url as string, `${where}, URL`)
+  if (src) images.add(src)
 
   return (
     <img
-      src={(picked ?? interpolate.url(block.url as string, `${where}, URL`)) || undefined}
+      src={src || undefined}
       alt={interpolate.text(block.alt as string, `${where}, alternative text`)}
       width={width || undefined}
       style={{ display: 'block', width: width || '100%', maxWidth: '100%', height: 'auto', border: 0, marginTop: 24 }}
@@ -322,8 +333,10 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
   const link = { color: colors.muted }
   const legal = { margin: 0, fontFamily: body, fontSize: 12, lineHeight: '19px', color: colors.muted }
 
+  const images = new Set(brand.logo ? [brand.logo.url] : [])
+
   const createDocument = async (forText: boolean) => {
-    const context: BlockContext = { interpolate, theme, labels, findings, mediaUrl: args.mediaUrl, forText }
+    const context: BlockContext = { interpolate, theme, labels, findings, mediaUrl: args.mediaUrl, images, forText }
     const content = await renderBlocks(blocks, context)
     const footer = await renderBlocks(footers, context)
 
@@ -392,7 +405,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
     }
   })
 
-  return { subject, html, text, problems: [...new Set(interpolate.problems)], open: interpolate.open }
+  return { subject, html, text, problems: [...new Set(interpolate.problems)], open: interpolate.open, images: [...images] }
 }
 
 /** Last check before an approval, on the result itself: who sends it and how to opt out must be in there. */

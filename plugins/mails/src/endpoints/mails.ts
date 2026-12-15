@@ -5,6 +5,7 @@ import { assertAccess } from '../access'
 import type { MailsContext } from '../options'
 import { type MailDesign, renderMail } from '../render/renderMail'
 import { createMediaUrl, optOutLinks } from '../send/prepare'
+import { describeImage, readImage } from '../send/images'
 import type { FindingRow } from '../types'
 
 const SAMPLE_FINDINGS: FindingRow[] = ['First', 'Second', 'Third'].map((ordinal) => ({
@@ -15,6 +16,18 @@ const SAMPLE_FINDINGS: FindingRow[] = ['First', 'Second', 'Third'].map((ordinal)
 }))
 
 export const mailEndpoints = (context: MailsContext): Endpoint[] => [
+  {
+    // for the two places that show a mail: the image as somebody gets it who is not signed in
+    path: '/images',
+    method: 'post',
+    handler: async (req) => {
+      await assertAccess(context.access.read, req)
+      const { url } = ((await req.json?.()) ?? {}) as { url?: unknown }
+      if (typeof url !== 'string') throw new APIError('`url` is missing.', 400, undefined, true)
+      const result = await readImage(url, new URL(context.serverURL).origin)
+      return Response.json('problem' in result ? { problem: describeImage(url, result.problem) } : result)
+    }
+  },
   {
     path: '/render',
     method: 'post',

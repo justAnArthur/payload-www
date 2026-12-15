@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { MAILS } from '../constants'
 import { readError } from './readError'
-import { describeMissing, useImages } from './useImages'
+import { useImages } from './useImages'
 
 const WIDTHS = { Phone: 375, Desktop: 680 }
 type Device = keyof typeof WIDTHS
@@ -55,7 +55,7 @@ export const MailPreview = () => {
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState<string>()
   const [device, setDevice] = useState<Device>('Phone')
-  const { missing } = useImages(result?.html)
+  const images = useImages(result?.html, `${config.routes.api}/${MAILS}/images`)
   const dialog = useRef<HTMLDialogElement>(null)
 
   const url = `${config.routes.api}/${MAILS}/render`
@@ -87,7 +87,7 @@ export const MailPreview = () => {
     }
   }, [url, body])
 
-  const problems = [...(result?.problems ?? []), ...missing.map(describeMissing)]
+  const problems = [...(result?.problems ?? []), ...images.problems]
 
   const devices = (
     <div role="group" aria-label="Width of the preview" style={{ display: 'flex', gap: 8 }}>
@@ -127,7 +127,7 @@ export const MailPreview = () => {
             </Button>
           </div>
           <div style={{ border: '1px solid var(--theme-elevation-150)' }}>
-            <Frame device={device} height="60vh" html={result.html} />
+            <Frame device={device} height="60vh" html={images.shown ?? ''} />
           </div>
           <dialog
             ref={dialog}
@@ -140,7 +140,7 @@ export const MailPreview = () => {
                 Close
               </Button>
             </div>
-            <Frame device={device} height="80vh" html={result.html} />
+            <Frame device={device} height="80vh" html={images.shown ?? ''} />
           </dialog>
         </>
       )}

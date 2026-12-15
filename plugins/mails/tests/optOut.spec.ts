@@ -43,7 +43,9 @@ it('the mail links to the page of the host, and its button to the address that t
   expect(html).toContain(`href="${ORIGIN}/en/bye?from=mail&amp;token=${signed}"`)
 
   const status = async () => (await app.payload.findByID({ collection: 'mail-contacts', id: contact.id })).status
-  expect(checkOptOut(app.payload, signed)).toBe('valid')
+  // the config is all there is when the database cannot be reached
+  expect(checkOptOut({ config: app.config }, signed)).toBe('valid')
+  expect(checkOptOut({ config: app.config }, `${signed}x`)).toBe('invalid')
   expect(await status()).toBe('active')
   expect(await optOut(app.payload, `${signed}x`)).toBe('invalid')
   expect(await status()).toBe('active')

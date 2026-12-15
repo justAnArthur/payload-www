@@ -1,39 +1,70 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-const loads = (src: string) =>
+import { readError } from './readError'
+
+type Answer = { data: string } | { problem: string }
+
+/** The image is in the address already, so this asks nobody for anything. */
+const showsHere = (data: string) =>
   new Promise<boolean>((resolve) => {
     const image = new Image()
     image.onload = () => resolve(true)
     image.onerror = () => resolve(false)
-    image.src = src
+    image.src = data
   })
 
+const ask = async (endpoint: string, url: string): Promise<Answer> => {
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url })
+    })
+    if (!response.ok) return { problem: `The image ${url} could not be checked: ${await readError(response)}` }
+    const answer = (await response.json()) as Answer
+    if ('problem' in answer || (await showsHere(answer.data))) return answer
+    return { problem: `The image ${url} cannot be shown here: it is broken, or the panel's policy does not allow data: images.` }
+  } catch {
+    return { problem: `The image ${url} could not be checked: the server cannot be reached.` }
+  }
+}
+
 /**
- * The images of the mail that do not show here: the address is wrong, or the panel's Content-Security-Policy blocks
- * it. The recipient could then get something that nobody saw. `checked` is false until each one was tried.
+ * The mail with its images in it, as the server got them without being signed in. The browser itself never asks for
+ * an image: it would send the cookies of the person who looks, and show what the recipient may not see.
  */
-export const useImages = (html: string | undefined) => {
-  const [result, setResult] = useState<{ html: string; missing: string[] }>()
+export const useImages = (html: string | undefined, endpoint: string) => {
+  const loaded = useRef(new Map<string, Answer>())
+  const [result, setResult] = useState<{ html: string; shown: string; problems: string[] }>()
 
   useEffect(() => {
     if (html === undefined) return
     let current = true
-    const check = async () => {
+    const load = async () => {
       // a parsed document loads nothing by itself
-      const { images } = new DOMParser().parseFromString(html, 'text/html')
-      // a placeholder has no image yet
-      const sources = [...new Set([...images].map((image) => image.getAttribute('src') ?? ''))].filter((src) => !src.includes('{{'))
-      const shown = await Promise.all(sources.map(loads))
-      if (current) setResult({ html, missing: sources.filter((_, index) => !shown[index]) })
+      const mail = new DOMParser().parseFromString(html, 'text/html')
+      const images = [...mail.querySelectorAll('img[src]')]
+      const problems = new Set<string>()
+      await Promise.all(images.map(async (image) => {
+        const src = image.getAttribute('src')!
+        image.removeAttribute('src')
+        // a placeholder has no image yet
+        if (src.includes('{{')) return
+        const answer = loaded.current.get(src) ?? (await ask(endpoint, src))
+        if ('problem' in answer) return problems.add(answer.problem)
+        loaded.current.set(src, answer)
+        image.setAttribute('src', answer.data)
+      }))
+      if (current) setResult({ html, shown: `<!doctype html>${mail.documentElement.outerHTML}`, problems: [...problems] })
     }
-    void check()
+    void load()
     return () => {
       current = false
     }
-  }, [html])
+  }, [html, endpoint])
 
+  // `shown` may be the mail before the last change, so that the preview does not flicker
   const checked = result !== undefined && result.html === html
-  return { checked, missing: checked ? result.missing : [] }
+  return { checked, shown: result?.shown, problems: checked ? result.problems : [] }
 }
-
-export const describeMissing = (src: string) => `This image does not show here: ${src || 'it has no address'}`

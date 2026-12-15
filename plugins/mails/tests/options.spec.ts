@@ -11,8 +11,10 @@ const sender = {
   dailyCap: 5, coldSpacingMinutes: 10
 }
 const base: MailsPluginOptions = { secret: SECRET, serverURL: ORIGIN, languages: ['en'], brands: { acme: brand }, senders: { main: sender } }
-const boxed = (email: string) =>
-  ({ ...sender, from: { name: 'A', email }, transport: smtpTransport({ host: 'smtp.example.com', port: 465, auth: { user: 'me', pass: 'x' } }) })
+const boxed = (email: string, host = 'smtp.example.com', user = 'me') =>
+  ({ ...sender, from: { name: 'A', email }, transport: smtpTransport({ host, port: 465, auth: { user, pass: 'x' } }) })
+const marketing = (from: ReturnType<typeof boxed>) =>
+  ({ ...from, transport: { ...from.transport, kinds: ['marketing'] as const } })
 const ownPath = ({ token }: { token: string }) => `/bye?token=${token}`
 const start = (change: object, config: object = {}) => () => mailsPlugin({ ...base, ...change })({ ...config } as never)
 
@@ -34,6 +36,9 @@ describe('options stop the app when', () => {
     ['the sender has an unknown brand', { senders: { main: { ...sender, brand: 'x' } } }, '`senders.main.brand`'],
     ['one mailbox has two cold senders', { senders: { main: sender, second: { ...sender, from: { name: 'B', email: 'A@acme.example' } } } }, 'from a@acme.example'],
     ['one mailbox has two cold senders under two addresses', { senders: { main: boxed('a@acme.example'), second: boxed('alias@acme.example') } }, 'through smtp.example.com as me'],
+    ['one Gmail mailbox has two names', { senders: { main: boxed('a@acme.example', 'smtp.gmail.com', 'me@gmail.com'), second: boxed('b@acme.example', 'smtp.googlemail.com', 'Me@googlemail.com') } }, 'through smtp.gmail.com as me@gmail.com'],
+    ['a marketing sender uses the mailbox of a cold one', { senders: { main: boxed('a@acme.example'), second: marketing(boxed('b@acme.example')) } }, 'through smtp.example.com as me'],
+    ['a cold transport does not name its mailbox', { senders: { main: { ...sender, transport: { ...sender.transport, mailbox: undefined } } } }, '`senders.main.transport.mailbox`'],
     ['a language has no privacy page', { brands: { acme: { ...brand, privacyUrl: { sk: 'https://acme.example/sk' } } } }, 'privacyUrl.en'],
     ['the sender has one unknown brand among others', { senders: { main: { ...sender, brand: ['acme', 'x'] } } }, '"x"'],
     ['the sender has no cap', { senders: { main: { ...sender, dailyCap: undefined } } }, 'dailyCap'],
@@ -53,6 +58,12 @@ describe('options stop the app when', () => {
 })
 
 describe('plugin', () => {
+  it('starts with a catcher on this machine, which is no mailbox, also for two senders', () => {
+    const transport = smtpTransport({ host: 'localhost', port: 1025 })
+    const second = { ...sender, from: { name: 'B', email: 'b@acme.example' }, transport }
+    expect(start({ senders: { main: { ...sender, transport }, second } })).not.toThrow()
+  })
+
   it('adds the job only when a schedule is set', () => {
     expect(start({})().jobs).toBeUndefined()
     const { jobs } = start({ schedule: { cron: '*/5 * * * *', queue: 'mails' } }, { jobs: { tasks: [{ slug: 'own' }] } })()

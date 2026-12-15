@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('@payloadcms/ui', () => ({
+  Button: ({ children, disabled, onClick }: { children: string; disabled?: boolean; onClick?: () => void }) => (
+    <button type="button" disabled={disabled} onClick={onClick}>{children}</button>
+  ),
+  toast: { success: vi.fn(), error: vi.fn() },
+  useConfig: () => ({ config: { routes: { api: '/cms-api' } } }),
+  useDocumentInfo: () => ({ id: 7 }),
+  useFormModified: () => false
+}))
+
+const { MessageReview } = await import('../src/client/MessageReview')
+
+// React's act() needs to know it runs in a test
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const IMAGE = 'http://localhost:3000/api/media/file/chart.png'
+const DATA = 'data:image/png;base64,AAAA'
+
+let container: HTMLDivElement
+let root: Root
+/** What the browser itself was told to load. */
+let loaded: string[]
+let showsData: boolean
+let answer: (value: object) => void
+
+beforeEach(() => {
+  loaded = []
+  showsData = true
+  vi.stubGlobal('Image', class {
+    onload?: () => void
+    onerror?: () => void
+    set src(src: string) {
+      loaded.push(src)
+      queueMicrotask(() => (showsData ? this.onload : this.onerror)?.())
+    }
+  })
+  const images = new Promise<object>((resolve) => {
+    answer = resolve
+  })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/cms-api/mail-messages/7/review') {
+      return Response.json({ status: 'draft', hash: 'h', subject: 's', html: `<p>Hi</p><img src="${IMAGE}" alt="A chart">`, problems: [] })
+    }
+    expect([url, init?.body]).toEqual(['/cms-api/mails/images', JSON.stringify({ url: IMAGE })])
+    return Response.json(await images)
+  }))
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+})
+
+const settle = () => act(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 20))
+})
+const open = async () => {
+  await act(async () => root.render(<MessageReview />))
+  await settle()
+}
+const approve = () => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === 'Approve')!
+const frame = () => container.querySelector('iframe')!.getAttribute('srcdoc') ?? ''
+
+it('waits for the images and says so, then shows the bytes the server got', async () => {
+  await open()
+  expect(approve().disabled).toBe(true)
+  expect(container.textContent).toContain('Checking the images')
+
+  answer({ data: DATA })
+  await settle()
+  expect(approve().disabled).toBe(false)
+  expect(container.textContent).not.toContain('Checking the images')
+  expect(frame()).toContain(DATA)
+  // an address given to the browser would be opened with the cookies of the approver
+  expect(frame()).not.toContain(IMAGE)
+  expect(loaded).toEqual([DATA])
+})
+
+it('does not let an image be approved that the recipient cannot open', async () => {
+  await open()
+  answer({ problem: `The image ${IMAGE} answers 403 to somebody who is not signed in.` })
+  await settle()
+  expect(approve().disabled).toBe(true)
+  expect(container.textContent).toContain('answers 403 to somebody who is not signed in')
+  expect(loaded).toEqual([])
+})
+
+it('does not let an image be approved that the panel cannot show', async () => {
+  showsData = false
+  await open()
+  answer({ data: DATA })
+  await settle()
+  expect(approve().disabled).toBe(true)
+  expect(container.textContent).toContain('cannot be shown here')
+})
