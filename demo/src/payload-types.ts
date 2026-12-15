@@ -78,6 +78,12 @@ export interface Config {
     media: Media;
     users: User;
     'translation-status': TranslationStatus;
+    mails: Mail;
+    'mail-contacts': MailContact;
+    'mail-messages': MailMessage;
+    'mail-log': MailLog;
+    'mail-suppressions': MailSuppression;
+    'mail-locks': MailLock;
     'payload-mcp-api-keys': PayloadMcpApiKey;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -98,6 +104,12 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'translation-status': TranslationStatusSelect<false> | TranslationStatusSelect<true>;
+    mails: MailsSelect<false> | MailsSelect<true>;
+    'mail-contacts': MailContactsSelect<false> | MailContactsSelect<true>;
+    'mail-messages': MailMessagesSelect<false> | MailMessagesSelect<true>;
+    'mail-log': MailLogSelect<false> | MailLogSelect<true>;
+    'mail-suppressions': MailSuppressionsSelect<false> | MailSuppressionsSelect<true>;
+    'mail-locks': MailLocksSelect<false> | MailLocksSelect<true>;
     'payload-mcp-api-keys': PayloadMcpApiKeysSelect<false> | PayloadMcpApiKeysSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -370,58 +382,22 @@ export interface Page {
   publishedAt?: string | null;
   title: string;
   blocks: (ContentBlock | MediaBlock | CtaBlock)[];
-  /**
-   * Search engine and social share metadata for this entity.
-   */
   meta?: {
     content?: {
-      /**
-       * Shown in search results and the browser tab. Target 50–60 characters.
-       */
       title?: string | null;
-      /**
-       * Shown under the title in search results. Target 100–150 characters.
-       */
       description?: string | null;
-      /**
-       * Comma-separated keywords (legacy meta tag, still useful for some crawlers).
-       */
       keywords?: string | null;
-      /**
-       * Public URL of the social share / SERP image.
-       */
       image?: string | null;
     };
     social?: {
-      /**
-       * Open Graph and Twitter Card metadata. Falls back to the core fields when empty.
-       */
       social?: {
-        /**
-         * Open Graph title. ~40–90 chars.
-         */
         ogTitle?: string | null;
-        /**
-         * Open Graph description. ~100–200 chars.
-         */
         ogDescription?: string | null;
-        /**
-         * Public URL of the Open Graph image.
-         */
         ogImage?: string | null;
-        /**
-         * Open Graph object type — usually "website" or "article".
-         */
         ogType?: ('website' | 'article' | 'profile' | 'book' | 'music' | 'video') | null;
         twitterCard?: ('summary' | 'summary_large_image' | 'app' | 'player') | null;
-        /**
-         * Falls back to OG title, then meta title.
-         */
         twitterTitle?: string | null;
         twitterDescription?: string | null;
-        /**
-         * Public URL of the Twitter card image.
-         */
         twitterImage?: string | null;
       };
     };
@@ -438,7 +414,7 @@ export interface Page {
 export interface Post {
   id: number;
   /**
-   * Lowercase, hyphens for words. Nest with `/` or `_`, e.g. `about/us` → `/about/us`.
+   * Lowercase, hyphens for words.
    */
   slug: string;
   slugLock?: boolean | null;
@@ -461,58 +437,22 @@ export interface Post {
     [k: string]: unknown;
   } | null;
   categories?: (number | Category)[] | null;
-  /**
-   * Search engine and social share metadata for this entity.
-   */
   meta?: {
     content?: {
-      /**
-       * Shown in search results and the browser tab. Target 50–60 characters.
-       */
       title?: string | null;
-      /**
-       * Shown under the title in search results. Target 100–150 characters.
-       */
       description?: string | null;
-      /**
-       * Comma-separated keywords (legacy meta tag, still useful for some crawlers).
-       */
       keywords?: string | null;
-      /**
-       * Public URL of the social share / SERP image.
-       */
       image?: string | null;
     };
     social?: {
-      /**
-       * Open Graph and Twitter Card metadata. Falls back to the core fields when empty.
-       */
       social?: {
-        /**
-         * Open Graph title. ~40–90 chars.
-         */
         ogTitle?: string | null;
-        /**
-         * Open Graph description. ~100–200 chars.
-         */
         ogDescription?: string | null;
-        /**
-         * Public URL of the Open Graph image.
-         */
         ogImage?: string | null;
-        /**
-         * Open Graph object type — usually "website" or "article".
-         */
         ogType?: ('website' | 'article' | 'profile' | 'book' | 'music' | 'video') | null;
         twitterCard?: ('summary' | 'summary_large_image' | 'app' | 'player') | null;
-        /**
-         * Falls back to OG title, then meta title.
-         */
         twitterTitle?: string | null;
         twitterDescription?: string | null;
-        /**
-         * Public URL of the Twitter card image.
-         */
         twitterImage?: string | null;
       };
     };
@@ -529,7 +469,7 @@ export interface Post {
 export interface Category {
   id: number;
   /**
-   * Lowercase, hyphens for words. Nest with `/` or `_`, e.g. `about/us` → `/about/us`.
+   * Lowercase, hyphens for words.
    */
   slug: string;
   slugLock?: boolean | null;
@@ -577,6 +517,353 @@ export interface TranslationStatus {
   reviewedHash?: string | null;
   reviewedAt?: string | null;
   reviewedBy?: string | null;
+  failure?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Use variables such as {{contact.name}}, {{contact.fields.x}}, {{values.x}} and {{findings.count}}.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mails".
+ */
+export interface Mail {
+  id: number;
+  /**
+   * Only shown here.
+   */
+  name: string;
+  kind: 'transactional' | 'marketing' | 'cold';
+  brand: 'kestrel';
+  subject: string;
+  /**
+   * The line that inboxes show after the subject.
+   */
+  preheader?: string | null;
+  blocks: (
+    | MailHeadingBlock
+    | MailTextBlock
+    | MailButtonBlock
+    | MailImageBlock
+    | MailColumnsBlock
+    | MailStatsBlock
+    | MailFindingsBlock
+    | MailDividerBlock
+    | MailFooterBlock
+  )[];
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailHeadingBlock".
+ */
+export interface MailHeadingBlock {
+  /**
+   * Small line above the heading.
+   */
+  eyebrow?: string | null;
+  text: string;
+  level: 'h1' | 'h2';
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailHeading';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailTextBlock".
+ */
+export interface MailTextBlock {
+  content: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailText';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailButtonBlock".
+ */
+export interface MailButtonBlock {
+  label: string;
+  url: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailButton';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailImageBlock".
+ */
+export interface MailImageBlock {
+  /**
+   * PNG, JPEG or GIF; other formats do not show in every mail client.
+   */
+  media?: (number | null) | Media;
+  /**
+   * Used when no file is picked, e.g. {{values.screenshot}}.
+   */
+  url?: string | null;
+  alt: string;
+  /**
+   * In pixels; empty for full width.
+   */
+  width?: number | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailImage';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailColumnsBlock".
+ */
+export interface MailColumnsBlock {
+  columns: {
+    blocks: (MailHeadingBlock | MailTextBlock | MailButtonBlock | MailImageBlock)[];
+    id?: string | null;
+  }[];
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailColumns';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailStatsBlock".
+ */
+export interface MailStatsBlock {
+  items: {
+    label: string;
+    note?: string | null;
+    /**
+     * E.g. {{values.met}}
+     */
+    value: string;
+    /**
+     * Small text after the value.
+     */
+    unit?: string | null;
+    id?: string | null;
+  }[];
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailStats';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailFindingsBlock".
+ */
+export interface MailFindingsBlock {
+  from: 'message' | 'mail';
+  items?:
+    | {
+        title: string;
+        observed: string;
+        /**
+         * With a URL, or leave both empty.
+         */
+        sourceName?: string | null;
+        sourceUrl?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailFindings';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailDividerBlock".
+ */
+export interface MailDividerBlock {
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailDivider';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailFooterBlock".
+ */
+export interface MailFooterBlock {
+  /**
+   * Shown under the card. The company, its address and the opt-out link are added below by themselves.
+   */
+  content: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailFooter';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-contacts".
+ */
+export interface MailContact {
+  id: number;
+  email: string;
+  name?: string | null;
+  company?: string | null;
+  /**
+   * E.g. example.com
+   */
+  site?: string | null;
+  /**
+   * Two-letter code, e.g. SK. Without it no cold mail goes out.
+   */
+  country?: string | null;
+  language: 'en' | 'uk';
+  basis: 'optedIn' | 'customer' | 'published' | 'none';
+  /**
+   * A page, a form or an event; the proof for the basis.
+   */
+  source?: string | null;
+  optedInAt?: string | null;
+  status: 'active' | 'optedOut' | 'bounced';
+  /**
+   * Available in mails as {{contact.fields.key}}.
+   */
+  fields?:
+    | {
+        key: string;
+        value: string;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * One mail for one contact. Save the draft, look at the result below, then approve it.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-messages".
+ */
+export interface MailMessage {
+  id: number;
+  contact: number | MailContact;
+  mail: number | Mail;
+  sender: 'outreach';
+  /**
+   * Available in mails as {{values.key}}.
+   */
+  values?:
+    | {
+        key: string;
+        value: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * For the block "Numbered findings".
+   */
+  findings?:
+    | {
+        title: string;
+        observed: string;
+        sourceName: string;
+        sourceUrl: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * When this mail was sent, a draft of the follow-up is made. It needs its own approval.
+   */
+  followUp?: {
+    mail?: (number | null) | Mail;
+    afterWorkingDays?: number | null;
+  };
+  status?: ('draft' | 'approved' | 'sending' | 'sent' | 'failed' | 'cancelled') | null;
+  sendAfter?: string | null;
+  error?: string | null;
+  followUpOf?: (number | null) | MailMessage;
+  approvedAt?: string | null;
+  approvedBy?: string | null;
+  sentAt?: string | null;
+  repliedAt?: string | null;
+  kind?: string | null;
+  brand?: string | null;
+  language?: string | null;
+  to?: string | null;
+  subject?: string | null;
+  approvedHash?: string | null;
+  providerId?: string | null;
+  html?: string | null;
+  text?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-log".
+ */
+export interface MailLog {
+  id: number;
+  at: string;
+  type: 'message' | 'test';
+  /**
+   * "started" for long: the app stopped during the send, so the mail may have gone out.
+   */
+  outcome: 'started' | 'sent' | 'failed';
+  sender: string;
+  kind: string;
+  contact?: (number | null) | MailContact;
+  message?: (number | null) | MailMessage;
+  to?: string | null;
+  recipientHash?: string | null;
+  /**
+   * Empty when the scheduled job sent it.
+   */
+  by?: string | null;
+  providerId?: string | null;
+  error?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Only a fingerprint of each address is kept, so a deleted contact stays off the list of recipients.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-suppressions".
+ */
+export interface MailSuppression {
+  id: number;
+  emailHash: string;
+  reason: 'optedOut' | 'bounced';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-locks".
+ */
+export interface MailLock {
+  id: number;
+  key: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -867,6 +1154,30 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'translation-status';
         value: number | TranslationStatus;
+      } | null)
+    | ({
+        relationTo: 'mails';
+        value: number | Mail;
+      } | null)
+    | ({
+        relationTo: 'mail-contacts';
+        value: number | MailContact;
+      } | null)
+    | ({
+        relationTo: 'mail-messages';
+        value: number | MailMessage;
+      } | null)
+    | ({
+        relationTo: 'mail-log';
+        value: number | MailLog;
+      } | null)
+    | ({
+        relationTo: 'mail-suppressions';
+        value: number | MailSuppression;
+      } | null)
+    | ({
+        relationTo: 'mail-locks';
+        value: number | MailLock;
       } | null)
     | ({
         relationTo: 'payload-mcp-api-keys';
@@ -1212,6 +1523,262 @@ export interface TranslationStatusSelect<T extends boolean = true> {
   reviewedHash?: T;
   reviewedAt?: T;
   reviewedBy?: T;
+  failure?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mails_select".
+ */
+export interface MailsSelect<T extends boolean = true> {
+  name?: T;
+  kind?: T;
+  brand?: T;
+  subject?: T;
+  preheader?: T;
+  blocks?:
+    | T
+    | {
+        mailHeading?: T | MailHeadingBlockSelect<T>;
+        mailText?: T | MailTextBlockSelect<T>;
+        mailButton?: T | MailButtonBlockSelect<T>;
+        mailImage?: T | MailImageBlockSelect<T>;
+        mailColumns?: T | MailColumnsBlockSelect<T>;
+        mailStats?: T | MailStatsBlockSelect<T>;
+        mailFindings?: T | MailFindingsBlockSelect<T>;
+        mailDivider?: T | MailDividerBlockSelect<T>;
+        mailFooter?: T | MailFooterBlockSelect<T>;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailHeadingBlock_select".
+ */
+export interface MailHeadingBlockSelect<T extends boolean = true> {
+  eyebrow?: T;
+  text?: T;
+  level?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailTextBlock_select".
+ */
+export interface MailTextBlockSelect<T extends boolean = true> {
+  content?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailButtonBlock_select".
+ */
+export interface MailButtonBlockSelect<T extends boolean = true> {
+  label?: T;
+  url?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailImageBlock_select".
+ */
+export interface MailImageBlockSelect<T extends boolean = true> {
+  media?: T;
+  url?: T;
+  alt?: T;
+  width?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailColumnsBlock_select".
+ */
+export interface MailColumnsBlockSelect<T extends boolean = true> {
+  columns?:
+    | T
+    | {
+        blocks?:
+          | T
+          | {
+              mailHeading?: T | MailHeadingBlockSelect<T>;
+              mailText?: T | MailTextBlockSelect<T>;
+              mailButton?: T | MailButtonBlockSelect<T>;
+              mailImage?: T | MailImageBlockSelect<T>;
+            };
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailStatsBlock_select".
+ */
+export interface MailStatsBlockSelect<T extends boolean = true> {
+  items?:
+    | T
+    | {
+        label?: T;
+        note?: T;
+        value?: T;
+        unit?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailFindingsBlock_select".
+ */
+export interface MailFindingsBlockSelect<T extends boolean = true> {
+  from?: T;
+  items?:
+    | T
+    | {
+        title?: T;
+        observed?: T;
+        sourceName?: T;
+        sourceUrl?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailDividerBlock_select".
+ */
+export interface MailDividerBlockSelect<T extends boolean = true> {
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailFooterBlock_select".
+ */
+export interface MailFooterBlockSelect<T extends boolean = true> {
+  content?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-contacts_select".
+ */
+export interface MailContactsSelect<T extends boolean = true> {
+  email?: T;
+  name?: T;
+  company?: T;
+  site?: T;
+  country?: T;
+  language?: T;
+  basis?: T;
+  source?: T;
+  optedInAt?: T;
+  status?: T;
+  fields?:
+    | T
+    | {
+        key?: T;
+        value?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-messages_select".
+ */
+export interface MailMessagesSelect<T extends boolean = true> {
+  contact?: T;
+  mail?: T;
+  sender?: T;
+  values?:
+    | T
+    | {
+        key?: T;
+        value?: T;
+        id?: T;
+      };
+  findings?:
+    | T
+    | {
+        title?: T;
+        observed?: T;
+        sourceName?: T;
+        sourceUrl?: T;
+        id?: T;
+      };
+  followUp?:
+    | T
+    | {
+        mail?: T;
+        afterWorkingDays?: T;
+      };
+  status?: T;
+  sendAfter?: T;
+  error?: T;
+  followUpOf?: T;
+  approvedAt?: T;
+  approvedBy?: T;
+  sentAt?: T;
+  repliedAt?: T;
+  kind?: T;
+  brand?: T;
+  language?: T;
+  to?: T;
+  subject?: T;
+  approvedHash?: T;
+  providerId?: T;
+  html?: T;
+  text?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-log_select".
+ */
+export interface MailLogSelect<T extends boolean = true> {
+  at?: T;
+  type?: T;
+  outcome?: T;
+  sender?: T;
+  kind?: T;
+  contact?: T;
+  message?: T;
+  to?: T;
+  recipientHash?: T;
+  by?: T;
+  providerId?: T;
+  error?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-suppressions_select".
+ */
+export interface MailSuppressionsSelect<T extends boolean = true> {
+  emailHash?: T;
+  reason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-locks_select".
+ */
+export interface MailLocksSelect<T extends boolean = true> {
+  key?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1514,59 +2081,23 @@ export interface Message {
  */
 export interface Metadatum {
   id: number;
-  /**
-   * Fields reused across all 3 JSON-LD schemas. Name drives Organization.name, WebSite.name, Product.name and Product.brand.name; logo drives Organization.logo and Product.image.
-   */
   shared?: {
-    /**
-     * Brand name as it should appear in OG shares. Drives Organization.name, WebSite.name, Product.name and Product.brand.name in JSON-LD.
-     */
     name?: string | null;
-    /**
-     * One-paragraph description of the product. Drives Organization.description, WebSite.description, and Product.description in JSON-LD. ~150-200 chars.
-     */
     description?: string | null;
-    /**
-     * Absolute URL of the brand logo (PNG/SVG). Drives Organization.logo and Product.image in JSON-LD.
-     */
     logo?: string | null;
   };
-  /**
-   * Fields unique to the Organization JSON-LD schema.
-   */
   organization?: {
-    /**
-     * Canonical social profile URLs (LinkedIn, Twitter, Facebook, Instagram, YouTube, …). Surfaces as Organization.sameAs in JSON-LD — one row per profile.
-     */
     sameAs?:
       | {
-          /**
-           * Absolute URL, e.g. https://www.linkedin.com/company/camasys
-           */
           value: string;
           id?: string | null;
         }[]
       | null;
   };
-  /**
-   * Fields unique to the Product JSON-LD schema.
-   */
   product?: {
-    /**
-     * Single Offer description for Product JSON-LD. Camasys uses a "contact us" placeholder by default (price 0, InStock); operators should edit for real pricing.
-     */
     offers?: {
-      /**
-       * Numeric price as a string (e.g. "0" or "99.00"). Use "0" for contact-sales / free SaaS placeholders.
-       */
       price?: string | null;
-      /**
-       * ISO 4217 currency code, e.g. "EUR".
-       */
       priceCurrency?: string | null;
-      /**
-       * schema.org availability URL. Most B2B SaaS should use InStock + price 0 for "contact us" pricing.
-       */
       availability?:
         | (
             | 'https://schema.org/InStock'
@@ -1580,21 +2111,9 @@ export interface Metadatum {
         | null;
     };
   };
-  /**
-   * Site @handle, e.g. "@yourbrand". Surfaces as twitter:site.
-   */
   twitterSite?: string | null;
-  /**
-   * Default author @handle. Surfaces as twitter:creator.
-   */
   twitterCreator?: string | null;
-  /**
-   * Absolute URL of the default og:image / twitter:image (1200x630 recommended). Used as fallback when per-page meta fields have no image set.
-   */
   defaultOgImage?: string | null;
-  /**
-   * Comma-separated keywords used as <meta name="keywords"> when a page does not set its own. Drives global SEO keyword tag across the site.
-   */
   keywords?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
@@ -1775,7 +2294,9 @@ export interface TaskTranslateEntityToLocale {
     resolver?: string | null;
     mode?: string | null;
   };
-  output?: unknown;
+  output: {
+    failure?: string | null;
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

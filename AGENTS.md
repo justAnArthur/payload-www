@@ -1,6 +1,6 @@
 # AGENTS.md — payload-www
 
-You're in a Bun-workspace monorepo that ships a reusable Payload CMS website toolkit (`@justanarthur/payload-www`) plus three companion plugins (SEO, imagehash, translator), an admin guide plugin and a storage adapter for self-hosted Openinary. There's also a private `demo/` showcase app.
+You're in a Bun-workspace monorepo that ships a reusable Payload CMS website toolkit (`@justanarthur/payload-www`) plus three companion plugins (SEO, imagehash, translator), an admin guide plugin, a mails plugin and a storage adapter for self-hosted Openinary. There's also a private `demo/` showcase app.
 
 ## Where to start
 
@@ -15,6 +15,7 @@ You're in a Bun-workspace monorepo that ships a reusable Payload CMS website too
 - [plugins/imagehash/README.md](plugins/imagehash/README.md) — `imageHashPlugin` + the three algorithms.
 - [plugins/translate/README.md](plugins/translate/README.md) — `translator` + the four resolvers (Google / OpenAI / Libre / copy).
 - [plugins/guide/README.md](plugins/guide/README.md) — `guidePlugin` editor how-to page (not wired into `createWWWConfig`; hosts add it to `plugins`).
+- [plugins/mails/README.md](plugins/mails/README.md) — `mailsPlugin` mail design, contacts, approval and sending (not wired into `createWWWConfig`; hosts add it to `plugins`).
 - [plugins/storage-openinary/README.md](plugins/storage-openinary/README.md) — `openinaryStorage` storage adapter (not wired into `createWWWConfig`; hosts add it to `plugins`).
 
 **Just browsing?** The top-level [README.md](README.md) has the workspace overview + release flow.

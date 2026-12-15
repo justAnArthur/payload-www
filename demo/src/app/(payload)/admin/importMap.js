@@ -16,6 +16,10 @@ import { InlineToolbarFeatureClient as InlineToolbarFeatureClient_e70f5e05f09f93
 import { FixedToolbarFeatureClient as FixedToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { FolderTableCell as FolderTableCell_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { FolderField as FolderField_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
+import { OrderedListFeatureClient as OrderedListFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { UnorderedListFeatureClient as UnorderedListFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { MailPreview as MailPreview_36dc075de0f22aac74799c04d609f72b } from '@justanarthur/payload-plugin-mails/client'
+import { MessageReview as MessageReview_36dc075de0f22aac74799c04d609f72b } from '@justanarthur/payload-plugin-mails/client'
 import { FolderTypeField as FolderTypeField_2b8867833a34864a02ddf429b0728a40 } from '@payloadcms/next/client'
 import { TranslationsNavLink as TranslationsNavLink_d48e7aec8cde5498329e7c5d498625bd } from '@justanarthur/payload-plugin-translator/client'
 import { GuideNavLink as GuideNavLink_f8918b45603dac68a677fb02756cab4f } from '@justanarthur/payload-plugin-guide/client'
@@ -47,6 +51,10 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#FixedToolbarFeatureClient": FixedToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/next/rsc#FolderTableCell": FolderTableCell_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/next/rsc#FolderField": FolderField_f9c02e79a4aed9a3924487c0cd4cafb1,
+  "@payloadcms/richtext-lexical/client#OrderedListFeatureClient": OrderedListFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "@payloadcms/richtext-lexical/client#UnorderedListFeatureClient": UnorderedListFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "@justanarthur/payload-plugin-mails/client#MailPreview": MailPreview_36dc075de0f22aac74799c04d609f72b,
+  "@justanarthur/payload-plugin-mails/client#MessageReview": MessageReview_36dc075de0f22aac74799c04d609f72b,
   "@payloadcms/next/client#FolderTypeField": FolderTypeField_2b8867833a34864a02ddf429b0728a40,
   "@justanarthur/payload-plugin-translator/client#TranslationsNavLink": TranslationsNavLink_d48e7aec8cde5498329e7c5d498625bd,
   "@justanarthur/payload-plugin-guide/client#GuideNavLink": GuideNavLink_f8918b45603dac68a677fb02756cab4f,

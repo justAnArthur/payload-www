@@ -20,3 +20,6 @@ node_modules/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# mails caught by `bun run mail-catcher`
+.mails/
