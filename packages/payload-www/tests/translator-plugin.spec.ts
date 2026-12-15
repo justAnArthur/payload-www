@@ -66,12 +66,13 @@ describe('translator() — autoTranslate on (default)', () => {
 })
 
 describe('translator() — autoTranslate off (explicit)', () => {
-  it('leaves config.jobs untouched when autoTranslate is explicitly false', () => {
+  it('leaves config.jobs untouched when autoTranslate and review are both false', () => {
     const plugin = translator({
       collections: ['pages'],
       globals: ['header'],
       resolvers: [copyResolver()],
-      autoTranslate: false
+      autoTranslate: false,
+      review: false
     } as never)
 
     const base = buildBaseConfig()
@@ -103,12 +104,13 @@ describe('translator() — autoTranslate off (explicit)', () => {
     expect(header?.hooks?.afterChange).toBeUndefined()
   })
 
-  it('does not register jobs when autoTranslate is explicitly false', () => {
+  it('does not register jobs when autoTranslate and review are both false', () => {
     const plugin = translator({
       collections: ['pages'],
       globals: ['header'],
       resolvers: [copyResolver()],
-      autoTranslate: false
+      autoTranslate: false,
+      review: false
     } as never)
 
     const result = plugin(buildBaseConfig()) as TestConfig
