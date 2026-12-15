@@ -151,3 +151,8 @@ it('shows a divider, and the name beside a logo that is only a symbol', async ()
   expect(named.html).toContain('>Acme</span>')
   expect((await render({ mail, brand: { ...brand, logo } })).html).not.toContain('>Acme</span>')
 })
+
+it('links the privacy page of the language', async () => {
+  const languages = { ...brand, privacyUrl: { en: 'https://acme.example/privacy', sk: 'https://acme.example/sk/privacy' } }
+  expect((await render({ brand: languages, language: 'sk' })).html).toContain('href="https://acme.example/sk/privacy"')
+})

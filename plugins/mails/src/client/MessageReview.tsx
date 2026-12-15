@@ -7,6 +7,7 @@ import { MESSAGES } from '../constants'
 import type { Review } from '../send/actions'
 import type { MessageStatus } from '../types'
 import { readError } from './readError'
+import { describeMissing, useImages } from './useImages'
 
 const ACTIONS: { name: string; label: string; done: string; on: MessageStatus[]; confirm?: string }[] = [
   { name: 'test', label: 'Send a test to me', done: 'The test is on its way to you.', on: ['draft', 'approved'] },
@@ -27,6 +28,7 @@ export const MessageReview = () => {
   const [review, setReview] = useState<Review>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const images = useImages(review?.html)
 
   const base = `${config.routes.api}/${MESSAGES}/${id}`
 
@@ -51,6 +53,10 @@ export const MessageReview = () => {
   if (!id) return <p>Save the draft to see the mail.</p>
   if (error) return <p role="alert">{error}</p>
   if (!review) return <p>Loading the mail…</p>
+
+  const problems = [...review.problems, ...(review.status === 'draft' ? images.missing.map(describeMissing) : [])]
+  // an approval is for what was seen, the images included
+  const approvable = Boolean(review.hash) && images.checked && images.missing.length === 0
 
   const run = async ({ name, done, confirm }: (typeof ACTIONS)[number]) => {
     if (confirm && !window.confirm(confirm)) return
@@ -79,11 +85,11 @@ export const MessageReview = () => {
 
       {modified && <p role="status">You have unsaved changes. Save them to see the new result.</p>}
 
-      {review.problems.length > 0 && (
+      {problems.length > 0 && (
         <div style={{ ...box, background: 'var(--theme-warning-50)' }}>
           <strong>It cannot be sent yet:</strong>
           <ul style={{ margin: '8px 0 0' }}>
-            {review.problems.map((problem) => <li key={problem}>{problem}</li>)}
+            {problems.map((problem) => <li key={problem}>{problem}</li>)}
           </ul>
         </div>
       )}
@@ -93,7 +99,7 @@ export const MessageReview = () => {
           <Button
             key={action.name}
             buttonStyle={action.name === 'approve' || action.name === 'send' ? 'primary' : 'secondary'}
-            disabled={busy || modified || (action.name === 'approve' && !review.hash)}
+            disabled={busy || modified || (action.name === 'approve' && !approvable)}
             margin={false}
             onClick={() => void run(action)}
           >

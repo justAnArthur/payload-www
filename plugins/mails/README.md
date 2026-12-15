@@ -84,7 +84,7 @@ complaints do not hurt your main one. For Google Workspace:
 The certificate is always checked. Credentials may only be left out for a catcher on `localhost`. Hosts of
 bulk-mail services (SES, Mailgun, SendGrid, Brevo and others) do not carry cold mail.
 
-To write your own transport, return `{ name, kinds, send }` (type `MailTransport`). Throw
+To write your own transport, return `{ name, kinds, mailbox, send }` (type `MailTransport`). Throw
 `RecipientRejectedError` when the address does not exist, and the contact is marked as bounced.
 
 ## Using it
@@ -140,6 +140,7 @@ checkOptOut(payload, token) // 'valid', 'test' or 'invalid'; changes nothing
 await optOut(payload, token) // the same answer, and takes the contact off
 ```
 
+- `checkOptOut` reads only the config, so `{ config: await config }` is enough and needs no database.
 - The page must only ask. Mail scanners open each link, so call `optOut` on a POST, never on a GET.
 - `oneClick` gets the POST of a mail program's own button (`List-Unsubscribe=One-Click`), without cookies.
   Answer it with 200, not with a redirect.
@@ -159,7 +160,8 @@ await optOut(payload, token) // the same answer, and takes the contact off
 - An address that got a cold mail gets no other one for `coldPauseDays` (90), except the one follow-up.
 - `dailyCap` counts each attempt in the last 24 hours. `coldSpacingMinutes` is the least time between two
   cold mails of a sender. A mailbox that writes for several brands is one sender with a list,
-  `brand: ['acme', 'other']`; two senders of cold mail with one address are refused at start.
+  `brand: ['acme', 'other']`; two senders of cold mail with one address or one SMTP user are refused at
+  start.
 - Marketing and cold mails always carry the company, its address, an opt-out link and the
   `List-Unsubscribe` headers.
 - Deleting a contact deletes its messages. The log and, after an opt-out, a keyed hash of the address stay.
@@ -210,7 +212,8 @@ people than `access.edit` if somebody other than the writer should approve.
 - **A failed message** can still have been delivered, for example after a timeout. Check before you reopen it.
 - **A bounced contact** can be made active again once its address is corrected.
 - **Bounces that come back later** as a mail, and answers, are not read. Mark them by hand.
-- Use PNG, JPEG or GIF images.
+- Use PNG, JPEG or GIF images. One that does not load in the panel, for example because the app's
+  Content-Security-Policy blocks its host, is reported, and the message cannot be approved there.
 
 ## Later
 

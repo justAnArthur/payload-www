@@ -32,6 +32,8 @@ export type MailTransport = {
   name: string
   /** The kinds this transport may carry. Anything else is refused before `send` is called. */
   kinds: readonly MailKind[]
+  /** Which mailbox it sends from, e.g. server and user. Two senders of cold mail may not share one. */
+  mailbox?: string
   /**
    * Resolves once the provider or server accepted the mail, with its message id. Rejects otherwise;
    * with a `RecipientRejectedError` when the address itself does not exist.
@@ -58,7 +60,8 @@ export type Brand = {
   /** Postal address of the sender, shown in each mail. */
   postalAddress: string
   websiteUrl?: string
-  privacyUrl?: string
+  /** One address, or one for each language of the mails. */
+  privacyUrl?: string | Record<string, string>
   /** A PNG, JPEG or GIF at an absolute URL; SVG and WebP do not show in every mail client. */
   logo?: {
     url: string

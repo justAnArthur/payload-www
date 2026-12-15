@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { MAILS } from '../constants'
 import { readError } from './readError'
+import { describeMissing, useImages } from './useImages'
 
 const WIDTHS = { Phone: 375, Desktop: 680 }
 type Device = keyof typeof WIDTHS
@@ -54,6 +55,7 @@ export const MailPreview = () => {
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState<string>()
   const [device, setDevice] = useState<Device>('Phone')
+  const { missing } = useImages(result?.html)
   const dialog = useRef<HTMLDialogElement>(null)
 
   const url = `${config.routes.api}/${MAILS}/render`
@@ -85,6 +87,8 @@ export const MailPreview = () => {
     }
   }, [url, body])
 
+  const problems = [...(result?.problems ?? []), ...missing.map(describeMissing)]
+
   const devices = (
     <div role="group" aria-label="Width of the preview" style={{ display: 'flex', gap: 8 }}>
       {(Object.keys(WIDTHS) as Device[]).map((name) => (
@@ -106,9 +110,9 @@ export const MailPreview = () => {
     <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
       <h3 style={{ margin: 0 }}>Preview</h3>
       {error && <p role="alert" style={{ margin: 0 }}>{error}</p>}
-      {result && result.problems.length > 0 && (
+      {problems.length > 0 && (
         <ul style={{ margin: 0, padding: '8px 12px 8px 28px', background: 'var(--theme-warning-50)' }}>
-          {result.problems.map((problem) => <li key={problem}>{problem}</li>)}
+          {problems.map((problem) => <li key={problem}>{problem}</li>)}
         </ul>
       )}
       {result && result.open.length > 0 && (

@@ -30,14 +30,17 @@ export const createOptOutActions = (context: MailsContext): OptOutActions => {
   }
 }
 
-const actionsOf = (payload: Payload): OptOutActions => {
+const actionsOf = (payload: Pick<Payload, 'config'>): OptOutActions => {
   const actions = payload.config.custom?.[PACKAGE_NAME] as OptOutActions | undefined
   if (!actions) throw new Error(`[${PACKAGE_NAME}] \`mailsPlugin\` is not in this Payload config.`)
   return actions
 }
 
-/** For the page the link opens: what the token is good for. Changes nothing, so it is safe on a GET. */
-export const checkOptOut = (payload: Payload, token: string): OptOutResult => actionsOf(payload).check(token)
+/**
+ * For the page the link opens: what the token is good for. Changes nothing, so it is safe on a GET. It reads only
+ * the config, so `{ config: await config }` does too, and the page still works when the database does not.
+ */
+export const checkOptOut = (payload: Pick<Payload, 'config'>, token: string): OptOutResult => actionsOf(payload).check(token)
 
 /** For a POST only: takes the contact of the token off every future mail. */
 export const optOut = (payload: Payload, token: string): Promise<OptOutResult> => actionsOf(payload).run(payload, token)

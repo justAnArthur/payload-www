@@ -57,6 +57,7 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
   return {
     name: `smtp ${server}`,
     kinds,
+    mailbox: auth && `${server} as ${auth.user.trim().toLowerCase()}`,
     send: async ({ kind, from, to, replyTo, subject, html, text, headers }) => {
       if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
 

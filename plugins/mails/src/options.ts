@@ -35,9 +35,13 @@ const checkMailboxes = (senders: Record<string, Sender>) => {
   const seen = new Map<string, string>()
   for (const [key, { from, transport }] of Object.entries(senders)) {
     if (!transport.kinds.includes('cold')) continue
-    const email = from.email.trim().toLowerCase()
-    if (seen.has(email)) fail(`\`senders.${seen.get(email)}\` and \`senders.${key}\` send cold mail from one address; make it one sender with a list in \`brand\`.`)
-    seen.set(email, key)
+    // by the mailbox too: an alias as the sender is still the same mailbox
+    for (const identity of [`from ${from.email.trim().toLowerCase()}`, transport.mailbox && `through ${transport.mailbox}`]) {
+      if (!identity) continue
+      const other = seen.get(identity)
+      if (other) fail(`\`senders.${other}\` and \`senders.${key}\` both send cold mail ${identity}; make it one sender with a list in \`brand\`.`)
+      seen.set(identity, key)
+    }
   }
 }
 
@@ -77,12 +81,15 @@ const readLabels = (languages: Language[], own: MailsPluginOptions['labels'] = {
     })
   )
 
-const checkBrand = (key: string, brand: Brand) => {
+const checkBrand = (key: string, brand: Brand, languages: Language[]) => {
   for (const field of ['name', 'company', 'postalAddress'] as const) {
     if (!brand[field]?.trim()) fail(`\`brands.${key}.${field}\` is empty; each mail has to show who sends it.`)
   }
   if (brand.websiteUrl) checkURL(`brands.${key}.websiteUrl`, brand.websiteUrl)
-  if (brand.privacyUrl) checkURL(`brands.${key}.privacyUrl`, brand.privacyUrl)
+  if (typeof brand.privacyUrl === 'string') checkURL(`brands.${key}.privacyUrl`, brand.privacyUrl)
+  else if (brand.privacyUrl) {
+    for (const { code } of languages) checkURL(`brands.${key}.privacyUrl.${code}`, brand.privacyUrl[code] ?? '')
+  }
   if (brand.logo) checkURL(`brands.${key}.logo.url`, brand.logo.url)
   if (brand.fonts?.cssUrl) checkURL(`brands.${key}.fonts.cssUrl`, brand.fonts.cssUrl)
 }
@@ -143,7 +150,8 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
 
   if (Object.keys(options.brands ?? {}).length === 0) fail('`brands` is empty.')
   if (Object.keys(options.senders ?? {}).length === 0) fail('`senders` is empty.')
-  for (const [key, brand] of Object.entries(options.brands)) checkBrand(key, brand)
+  const languages = readLanguages(config, options.languages)
+  for (const [key, brand] of Object.entries(options.brands)) checkBrand(key, brand, languages)
   for (const [key, sender] of Object.entries(options.senders)) checkSender(key, sender, options.brands)
   checkMailboxes(options.senders)
 
@@ -157,8 +165,6 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
   if (mediaCollection && !config.collections?.some(({ slug, upload }) => slug === mediaCollection && upload)) {
     fail(`\`mediaCollection\` is "${mediaCollection}", which is not an upload collection of this config.`)
   }
-
-  const languages = readLanguages(config, options.languages)
 
   return {
     secret: options.secret,

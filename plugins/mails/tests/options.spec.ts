@@ -11,6 +11,8 @@ const sender = {
   dailyCap: 5, coldSpacingMinutes: 10
 }
 const base: MailsPluginOptions = { secret: SECRET, serverURL: ORIGIN, languages: ['en'], brands: { acme: brand }, senders: { main: sender } }
+const boxed = (email: string) =>
+  ({ ...sender, from: { name: 'A', email }, transport: smtpTransport({ host: 'smtp.example.com', port: 465, auth: { user: 'me', pass: 'x' } }) })
 const ownPath = ({ token }: { token: string }) => `/bye?token=${token}`
 const start = (change: object, config: object = {}) => () => mailsPlugin({ ...base, ...change })({ ...config } as never)
 
@@ -30,7 +32,9 @@ describe('options stop the app when', () => {
     ['there is no brand', { brands: {} }, '`brands`'],
     ['the brand has no address', { brands: { acme: { ...brand, postalAddress: ' ' } } }, 'postalAddress'],
     ['the sender has an unknown brand', { senders: { main: { ...sender, brand: 'x' } } }, '`senders.main.brand`'],
-    ['one mailbox has two cold senders', { senders: { main: sender, second: { ...sender, from: { name: 'B', email: 'A@acme.example' } } } }, 'one address'],
+    ['one mailbox has two cold senders', { senders: { main: sender, second: { ...sender, from: { name: 'B', email: 'A@acme.example' } } } }, 'from a@acme.example'],
+    ['one mailbox has two cold senders under two addresses', { senders: { main: boxed('a@acme.example'), second: boxed('alias@acme.example') } }, 'through smtp.example.com as me'],
+    ['a language has no privacy page', { brands: { acme: { ...brand, privacyUrl: { sk: 'https://acme.example/sk' } } } }, 'privacyUrl.en'],
     ['the sender has one unknown brand among others', { senders: { main: { ...sender, brand: ['acme', 'x'] } } }, '"x"'],
     ['the sender has no cap', { senders: { main: { ...sender, dailyCap: undefined } } }, 'dailyCap'],
     ['the cold sender has no spacing', { senders: { main: { ...sender, coldSpacingMinutes: undefined } } }, 'coldSpacingMinutes'],

@@ -318,6 +318,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
   const blocks = all.filter(({ blockType }) => blockType !== 'mailFooter')
   if (blocks.length === 0) interpolate.problems.push('The mail has no content.')
 
+  const privacyUrl = typeof brand.privacyUrl === 'string' ? brand.privacyUrl : brand.privacyUrl?.[args.language]
   const link = { color: colors.muted }
   const legal = { margin: 0, fontFamily: body, fontSize: 12, lineHeight: '19px', color: colors.muted }
 
@@ -360,7 +361,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
                       {footer}
                       <p style={legal}>
                         {`${brand.company}, ${brand.postalAddress}`}
-                        {brand.privacyUrl && <>{'. '}<a href={brand.privacyUrl} style={link}>{labels.privacy}</a></>}
+                        {privacyUrl && <>{'. '}<a href={privacyUrl} style={link}>{labels.privacy}</a></>}
                       </p>
                       {kind !== 'transactional' && (
                         <p style={legal}>
