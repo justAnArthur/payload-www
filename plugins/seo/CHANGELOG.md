@@ -6,8 +6,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `POST /plugin-seo/generate` requires a user who can open the admin panel and answers 401 to
+  anyone else. It had no check, so with `OPENAI_API_KEY` in the environment a stranger could send
+  text to OpenAI on the site owner's account, or run the host's `generateSEO`.
+
+### Fixed
+
+- The `beforeChange` hooks of an enabled collection or global run again. The plugin replaced the
+  whole array with its own hook, so every other one was silently dropped, `populatePublishedAt` of
+  `@justanarthur/payload-www`'s pages and posts included. The plugin's hook now runs after them.
+
+### Upgrading
+
+- **Hooks that never ran start running.** Check the `beforeChange` hooks of every collection and
+  global listed in the plugin's options, and move out any copy made to work around this.
+- **Requires `@justanarthur/payload-www` 3.2.3 or later.** Up to 3.2.2 its `populatePublishedAt`
+  resets `publishedAt` to the current time when an API update leaves the field out. The bug was
+  hidden only because this plugin dropped the hook.
+- **Fill in missing publication dates first.** `populatePublishedAt` did not run on pages and posts,
+  so a published document may have no `publishedAt`, and its next save from the admin or the API
+  would date it today. For each of the two collections (Postgres, default table names; check the
+  rows with a `select` first):
+  `update posts set published_at = created_at where published_at is null and _status = 'published';`
+  and, since a save starts from the latest version,
+  `update _posts_v set version_published_at = version_created_at where latest and version_published_at is null
+  and parent_id in (select id from posts where _status = 'published');`
+
 ### Added
 
+- `openaiApiKey: false` switches AI generation off whatever `OPENAI_API_KEY` holds.
 - The `meta` field (SEO tab, Content / Social / Preview sub-tabs, every label, description and
   select option, the title and description length tips), the SEO tab the plugin adds, and the
   `metadata` and `llms` globals now follow the admin language through `plugin-seo:*` keys. They

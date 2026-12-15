@@ -44,6 +44,11 @@ describe('openaiApiKey resolution', () => {
     expect(() => hasGenerateAi({ openaiApiKey: blank })).toThrow(/`openaiApiKey` is blank/)
   })
 
+  it('keeps AI generation off for `false`, even with a key in OPENAI_API_KEY', () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test')
+    expect(hasGenerateAi({ openaiApiKey: false })).toBe(false)
+  })
+
   it('prefers the options key over OPENAI_API_KEY', () => {
     vi.stubEnv('OPENAI_API_KEY', '')
     expect(hasGenerateAi({ openaiApiKey: 'sk-test' })).toBe(true)
