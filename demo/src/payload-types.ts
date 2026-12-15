@@ -548,6 +548,7 @@ export interface Mail {
     | MailColumnsBlock
     | MailStatsBlock
     | MailFindingsBlock
+    | MailDividerBlock
     | MailFooterBlock
   )[];
   updatedAt: string;
@@ -670,14 +671,26 @@ export interface MailFindingsBlock {
     | {
         title: string;
         observed: string;
-        sourceName: string;
-        sourceUrl: string;
+        /**
+         * With a URL, or leave both empty.
+         */
+        sourceName?: string | null;
+        sourceUrl?: string | null;
         id?: string | null;
       }[]
     | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'mailFindings';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailDividerBlock".
+ */
+export interface MailDividerBlock {
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mailDivider';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -794,6 +807,7 @@ export interface MailMessage {
   repliedAt?: string | null;
   kind?: string | null;
   brand?: string | null;
+  language?: string | null;
   to?: string | null;
   subject?: string | null;
   approvedHash?: string | null;
@@ -1533,6 +1547,7 @@ export interface MailsSelect<T extends boolean = true> {
         mailColumns?: T | MailColumnsBlockSelect<T>;
         mailStats?: T | MailStatsBlockSelect<T>;
         mailFindings?: T | MailFindingsBlockSelect<T>;
+        mailDivider?: T | MailDividerBlockSelect<T>;
         mailFooter?: T | MailFooterBlockSelect<T>;
       };
   updatedAt?: T;
@@ -1638,6 +1653,14 @@ export interface MailFindingsBlockSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MailDividerBlock_select".
+ */
+export interface MailDividerBlockSelect<T extends boolean = true> {
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "MailFooterBlock_select".
  */
 export interface MailFooterBlockSelect<T extends boolean = true> {
@@ -1710,6 +1733,7 @@ export interface MailMessagesSelect<T extends boolean = true> {
   repliedAt?: T;
   kind?: T;
   brand?: T;
+  language?: T;
   to?: T;
   subject?: T;
   approvedHash?: T;

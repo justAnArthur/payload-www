@@ -44,9 +44,11 @@ export const fakeTransport = (kinds: MailKind[] = ['transactional', 'marketing',
   return { transport, sent, state }
 }
 
-export const startApp = async ({ transactions, ...options }: Partial<MailsPluginOptions> & Pick<MailsPluginOptions, 'senders'> & {
+export const startApp = async ({ transactions, localization = true, ...options }: Partial<MailsPluginOptions> & Pick<MailsPluginOptions, 'senders'> & {
   /** Off by default on SQLite, on by default on Postgres. */
   transactions?: boolean
+  /** The site's own languages, `en` and `sk`. */
+  localization?: boolean
 }) => {
   const directory = mkdtempSync(join(tmpdir(), 'mails-'))
   const config: SanitizedConfig = await buildConfig({
@@ -56,7 +58,7 @@ export const startApp = async ({ transactions, ...options }: Partial<MailsPlugin
     telemetry: false,
     typescript: { autoGenerate: false },
     logger: { options: { level: 'silent' } },
-    localization: { locales: ['en', 'sk'], defaultLocale: 'en', fallback: true },
+    ...(localization && { localization: { locales: ['en', 'sk'], defaultLocale: 'en', fallback: true } }),
     admin: { user: 'users' },
     collections: [
       {

@@ -9,6 +9,8 @@ export const DEFAULT_COUNTRIES: Record<string, CountryRule> = {
   DE: { cold: [] }
 }
 
+export const brandsOf = ({ brand }: Pick<Sender, 'brand'>): readonly string[] => (typeof brand === 'string' ? [brand] : brand)
+
 const BASES: Record<Exclude<MailKind, 'cold'>, readonly ContactBasis[]> = {
   transactional: ['optedIn', 'customer'],
   marketing: ['optedIn']
@@ -39,7 +41,7 @@ export const ruleProblems = (input: RuleInput): string[] => {
   else if (contact.status !== 'active') problems.push('The contact is not active.')
   else if (input.suppressed) problems.push('The address is on the suppression list.')
 
-  if (sender.brand !== input.mailBrand) problems.push('The sender belongs to another brand than the mail.')
+  if (!brandsOf(sender).includes(input.mailBrand)) problems.push('The sender belongs to another brand than the mail.')
   problems.push(...transportProblems(kind, sender))
 
   if (kind === 'cold') {

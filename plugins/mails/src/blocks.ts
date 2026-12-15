@@ -122,6 +122,13 @@ export const createBlocks = ({ localized, mediaCollection }: { localized: boolea
     ]
   }
 
+  const Divider: Block = {
+    slug: 'mailDivider',
+    interfaceName: 'MailDividerBlock',
+    labels: { singular: 'Divider', plural: 'Dividers' },
+    fields: []
+  }
+
   const Findings: Block = {
     slug: 'mailFindings',
     interfaceName: 'MailFindingsBlock',
@@ -145,8 +152,8 @@ export const createBlocks = ({ localized, mediaCollection }: { localized: boolea
         fields: [
           text('title'),
           { name: 'observed', type: 'textarea', localized, required: true },
-          text('sourceName'),
-          { name: 'sourceUrl', type: 'text', label: 'Source URL', required: true }
+          text('sourceName', { required: false, admin: { description: 'With a URL, or leave both empty.' } }),
+          { name: 'sourceUrl', type: 'text', label: 'Source URL' }
         ]
       }
     ]
@@ -186,5 +193,5 @@ export const createBlocks = ({ localized, mediaCollection }: { localized: boolea
     ]
   }
 
-  return [Heading, Text, Button, image, Columns, Stats, Findings, Footer]
+  return [Heading, Text, Button, image, Columns, Stats, Findings, Divider, Footer]
 }

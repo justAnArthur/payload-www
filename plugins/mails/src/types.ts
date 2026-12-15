@@ -60,7 +60,14 @@ export type Brand = {
   websiteUrl?: string
   privacyUrl?: string
   /** A PNG, JPEG or GIF at an absolute URL; SVG and WebP do not show in every mail client. */
-  logo?: { url: string; alt: string; width: number; height: number }
+  logo?: {
+    url: string
+    alt: string
+    width: number
+    height: number
+    /** Writes the name beside it, for a logo that is only a symbol. Leave `alt` empty then. */
+    withName?: boolean
+  }
   colors?: Partial<BrandColors>
   fonts?: {
     /** CSS font stacks. End them with a font each system has. */
@@ -72,8 +79,11 @@ export type Brand = {
 }
 
 export type Sender = {
-  /** Key of the brand this sender writes for. A mail of another brand is refused. */
-  brand: string
+  /**
+   * Key of the brand this sender writes for, or a list of them. A mail of another brand is refused. Give one
+   * mailbox one sender: the cap and the spacing are counted per sender.
+   */
+  brand: string | readonly string[]
   from: { name: string; email: string }
   replyTo?: string
   transport: MailTransport
@@ -99,6 +109,9 @@ export type Labels = {
   optOutInvalid: string
   optOutTest: string
 }
+
+/** A path of the host, e.g. `/unsubscribe?token=${token}`. It has to contain the token as it is. */
+export type OptOutPath = (args: { language: string; token: string }) => string
 
 export type MailsAccess = (args: { req: PayloadRequest }) => boolean | Promise<boolean>
 
@@ -126,6 +139,17 @@ export type MailsPluginOptions = {
   mediaCollection?: string
   /** Texts per language. `en`, `sk`, `cs`, `de` and `uk` are built in. */
   labels?: Record<string, Partial<Labels>>
+  /**
+   * Opt-out pages of the host, for an app that keeps public pages out of its API. Without it the plugin
+   * shows the page itself, under the API route. Build them with `checkOptOut` and `optOut` from
+   * `@justanarthur/payload-plugin-mails/opt-out`.
+   */
+  optOut?: {
+    /** The page a link in a mail opens. It may only ask: mail scanners open each link. */
+    page: OptOutPath
+    /** Takes the POST that a mail program sends for its own unsubscribe button (RFC 8058), and opts out. */
+    oneClick: OptOutPath
+  }
   /** Addresses a test may go to, besides the address of the user who sends it. */
   testRecipients?: string[]
   /** Who may do what. Each defaults to the users who can open the admin. */

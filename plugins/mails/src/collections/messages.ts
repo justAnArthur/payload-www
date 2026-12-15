@@ -35,7 +35,7 @@ const isSame = (field: string, a: unknown, b: unknown) => {
 /** What only the plugin writes, in `send/`. */
 const STATE = [
   'status', 'error', 'followUpOf', 'approvedAt', 'approvedBy', 'approvedHash', 'sentAt', 'repliedAt', 'kind', 'brand',
-  'to', 'subject', 'providerId', 'html', 'text'
+  'language', 'to', 'subject', 'providerId', 'html', 'text'
 ] as const
 
 const written = (field: Field): Field =>
@@ -141,7 +141,7 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
       written({ name: 'sentAt', type: 'date', admin: shown('sentAt') }),
       written({ name: 'repliedAt', type: 'date', admin: shown('repliedAt') }),
       // the approved mail, exactly as it goes out; shown by the review panel
-      ...(['kind', 'brand', 'to', 'subject', 'approvedHash', 'providerId'] as const).map((name) =>
+      ...(['kind', 'brand', 'language', 'to', 'subject', 'approvedHash', 'providerId'] as const).map((name) =>
         written({ name, type: 'text', admin: { hidden: true } })
       ),
       written({ name: 'html', type: 'textarea', admin: { hidden: true } }),

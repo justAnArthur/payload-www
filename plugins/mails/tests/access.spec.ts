@@ -61,7 +61,6 @@ describe('endpoints', () => {
     for (const who of everybody) {
       const token = who && tokens[who]
       const expected = who && ['viewer', 'editor', 'boss'].includes(who) ? 200 : 403
-      expect((await app.request('GET', '/mails/preview', { token })).status).toBe(expected)
       expect((await app.request('POST', '/mails/render', { token, body: { data: mail, locale: 'en' } })).status).toBe(expected)
     }
     const { json } = await app.request('POST', '/mails/render', { token: tokens.viewer, body: { data: mail, locale: 'en' } })

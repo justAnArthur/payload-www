@@ -163,20 +163,25 @@ const FindingsBlock = (block: MailBlock, context: BlockContext, where: string) =
 
   const items = rows.map((row, index) => {
     const place = `${where}, finding ${index + 1}`
+    // what a message claims about its contact always names the source; a list that is the same for all may go without
+    const unsourced = ownItems && !row.sourceName?.trim() && !row.sourceUrl?.trim()
     return {
       title: interpolate.text(row.title, `${place}, title`),
       observed: interpolate.text(row.observed, `${place}, what was observed`),
-      source: (
-        <a href={interpolate.url(row.sourceUrl, `${place}, source URL`)} style={{ color: colors.accent }}>
-          {`${labels.source}: ${interpolate.text(row.sourceName, `${place}, source name`)}`}
-        </a>
+      source: unsourced ? null : (
+        <>
+          <br />
+          <a href={interpolate.url(row.sourceUrl, `${place}, source URL`)} style={{ color: colors.accent }}>
+            {`${labels.source}: ${interpolate.text(row.sourceName, `${place}, source name`)}`}
+          </a>
+        </>
       )
     }
   })
 
   if (forText) {
     return items.map(({ title, observed, source }, index) => (
-      <p key={index}>{`${index + 1}. ${title}`}<br />{observed}<br />{source}</p>
+      <p key={index}>{`${index + 1}. ${title}`}<br />{observed}{source}</p>
     ))
   }
 
@@ -193,7 +198,7 @@ const FindingsBlock = (block: MailBlock, context: BlockContext, where: string) =
             <td width={36} valign="top" style={{ ...text, ...cell, color: colors.accent, fontWeight: 600 }}>{index + 1}</td>
             <td valign="top" style={cell}>
               <p style={{ ...text, color: colors.text, fontWeight: 600 }}>{title}</p>
-              <p style={{ ...text, color: colors.muted, paddingTop: 3 }}>{observed}<br />{source}</p>
+              <p style={{ ...text, color: colors.muted, paddingTop: 3 }}>{observed}{source}</p>
             </td>
           </tr>
         )
@@ -210,6 +215,7 @@ const BLOCK_NAMES: Record<string, string> = {
   mailColumns: 'Columns',
   mailStats: 'Stat panels',
   mailFindings: 'Findings',
+  mailDivider: 'Divider',
   mailFooter: 'Footer text'
 }
 
@@ -239,6 +245,8 @@ const renderBlock = async (block: MailBlock, context: BlockContext, where: strin
       return StatsBlock(block, context, where)
     case 'mailFindings':
       return FindingsBlock(block, context, where)
+    case 'mailDivider':
+      return context.forText ? null : <hr style={{ margin: '32px 0 0', border: 0, borderTop: `1px solid ${theme.colors.border}` }} />
     case 'mailColumns': {
       const columns = (block.columns as { blocks?: MailBlock[] }[] | undefined) ?? []
       const cells = await Promise.all(
@@ -262,7 +270,10 @@ const PHONE_CSS = [
 ].join('')
 
 const BrandMark = ({ brand, theme }: { brand: Brand; theme: Theme }) => {
-  const mark = brand.logo ? (
+  const name = (
+    <span style={{ fontFamily: theme.body, fontSize: 24, fontWeight: 600, color: theme.colors.text }}>{brand.name}</span>
+  )
+  const logo = brand.logo && (
     <img
       src={brand.logo.url}
       alt={brand.logo.alt}
@@ -270,9 +281,15 @@ const BrandMark = ({ brand, theme }: { brand: Brand; theme: Theme }) => {
       height={brand.logo.height}
       style={{ display: 'block', border: 0 }}
     />
-  ) : (
-    <span style={{ fontFamily: theme.body, fontSize: 24, fontWeight: 600, color: theme.colors.text }}>{brand.name}</span>
   )
+  const mark = logo && brand.logo?.withName ? (
+    <Table width="auto">
+      <tr>
+        <td style={{ paddingRight: 8 }}>{logo}</td>
+        <td>{name}</td>
+      </tr>
+    </Table>
+  ) : logo ?? name
   return brand.websiteUrl ? <a href={brand.websiteUrl} style={{ textDecoration: 'none' }}>{mark}</a> : mark
 }
 
@@ -387,7 +404,7 @@ export const identityProblems = (
     // the text version has single spaces where the address has line breaks
     if (!text.includes(value.trim().replace(/\s+/g, ' '))) problems.push(`"${value}", who sends the mail, is missing in it.`)
   }
-  if (kind !== 'transactional' && !(text.includes(optOutUrl) && html.includes(`href="${optOutUrl}"`))) {
+  if (kind !== 'transactional' && !(text.includes(optOutUrl) && html.includes(`href="${optOutUrl.replaceAll('&', '&amp;')}"`))) {
     problems.push('The opt-out link is missing in the mail.')
   }
   return problems

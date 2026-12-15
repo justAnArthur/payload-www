@@ -5,7 +5,7 @@ import { CONTACTS, LOG, MAILS, MESSAGES } from '../constants'
 import type { MailsContext } from '../options'
 import { identityProblems, type RenderedMail, renderMail, type MailDesign } from '../render/renderMail'
 import { ruleProblems } from '../rules'
-import { hashContent, hashEmail, normalizeEmail, signOptOut } from '../token'
+import { hashContent, hashEmail, normalizeEmail, type OptOutClaim, signOptOut } from '../token'
 import type {
   Brand, ContactBasis, ContactStatus, DocID, FindingRow, KeyValueRow, MailKind, MessageStatus, Sender
 } from '../types'
@@ -41,6 +41,7 @@ export type MessageDoc = {
   repliedAt?: string | null
   kind?: MailKind | null
   brand?: string | null
+  language?: string | null
   to?: string | null
   subject?: string | null
   html?: string | null
@@ -69,8 +70,11 @@ export const createMediaUrl = (context: MailsContext, payload: Payload) => async
   return file?.url ? new URL(file.url, context.serverURL).href : null
 }
 
-export const optOutUrl = (context: MailsContext, language: string, claim: Parameters<typeof signOptOut>[1]) =>
-  `${context.apiURL}/${CONTACTS}/opt-out/${language}/${signOptOut(context.secret, claim)}`
+/** The page for the link in the mail, and the address for the unsubscribe button of a mail program. */
+export const optOutLinks = ({ optOut, secret }: MailsContext, language: string, claim: OptOutClaim) => {
+  const token = signOptOut(secret, claim)
+  return { page: optOut.page({ language, token }), oneClick: optOut.oneClick({ language, token }) }
+}
 
 export type Parties = { message: MessageDoc; contact: ContactDoc; sender: Sender }
 
@@ -136,7 +140,7 @@ export const checkRules = async (
   ]
 }
 
-export type Prepared = RenderedMail & { kind: MailKind; brandKey: string; to: string; hash: string }
+export type Prepared = RenderedMail & { kind: MailKind; brandKey: string; language: string; to: string; hash: string }
 
 /** Renders the message for its contact, in the contact's language. With `test`, the opt-out link does nothing. */
 export const renderMessage = async (
@@ -169,7 +173,7 @@ export const renderMessage = async (
 
   const { kind } = mail
   const to = normalizeEmail(contact.email)
-  const link = optOutUrl(
+  const { page: link } = optOutLinks(
     context,
     contact.language,
     test ? { test: true } : { test: false, contact: contact.id, emailHash: hashEmail(context.secret, to) }
@@ -189,11 +193,18 @@ export const renderMessage = async (
     mediaUrl: createMediaUrl(context, payload)
   })
 
+  // a draft of the follow-up is made only after the send, so a mistake in it would show too late
+  const followUp = context.localized ? undefined : await findOne<MailDoc>(payload, MAILS, message.followUp?.mail)
+  const followUpProblems = followUp && followUp.language !== contact.language
+    ? [`The follow-up mail is in "${followUp.language}", but the language of the contact is "${contact.language}".`]
+    : []
+
   return {
     ...rendered,
-    problems: [...rendered.problems, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],
+    problems: [...rendered.problems, ...followUpProblems, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],
     kind,
     brandKey: mail.brand,
+    language: contact.language,
     to,
     hash: hashContent({ kind, sender, to, ...rendered })
   }

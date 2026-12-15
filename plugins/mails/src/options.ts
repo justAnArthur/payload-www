@@ -1,18 +1,16 @@
 import type { Config } from 'payload'
 
 import { canAccessAdmin } from './access'
-import { PACKAGE_NAME } from './constants'
+import { CONTACTS, PACKAGE_NAME } from './constants'
 import { BUILT_IN_LABELS } from './labels'
-import { DEFAULT_COUNTRIES } from './rules'
-import type { Brand, CountryRule, Labels, MailsAccess, MailsPluginOptions, Sender } from './types'
+import { brandsOf, DEFAULT_COUNTRIES } from './rules'
+import type { Brand, CountryRule, Labels, MailsAccess, MailsPluginOptions, OptOutPath, Sender } from './types'
 
 export type Language = { code: string; label: string }
 
 /** The checked options, shared by the collections, the endpoints and the job through closures. */
 export type MailsContext = {
   secret: string
-  /** Origin plus the API route, without a trailing slash. */
-  apiURL: string
   serverURL: string
   languages: Language[]
   /** Texts are localized fields. Otherwise each mail names its one language. */
@@ -24,11 +22,23 @@ export type MailsContext = {
   mediaCollection?: string
   labels: Record<string, Labels>
   testRecipients: string[]
+  optOut: { page: OptOutPath; oneClick: OptOutPath }
   access: { read: MailsAccess; edit: MailsAccess; send: MailsAccess }
 }
 
 const fail = (message: string): never => {
   throw new Error(`[${PACKAGE_NAME}] ${message}`)
+}
+
+/** Two senders on one mailbox would each have their own cap, so it would send twice as much. */
+const checkMailboxes = (senders: Record<string, Sender>) => {
+  const seen = new Map<string, string>()
+  for (const [key, { from, transport }] of Object.entries(senders)) {
+    if (!transport.kinds.includes('cold')) continue
+    const email = from.email.trim().toLowerCase()
+    if (seen.has(email)) fail(`\`senders.${seen.get(email)}\` and \`senders.${key}\` send cold mail from one address; make it one sender with a list in \`brand\`.`)
+    seen.set(email, key)
+  }
 }
 
 const isLoopback = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
@@ -43,7 +53,9 @@ const checkURL = (name: string, url: string) => {
 
 const readLanguages = (config: Config, own?: string[]): Language[] => {
   if (own) {
-    if (own.length === 0) fail('`languages` is empty.')
+    if (!Array.isArray(own) || own.length === 0) fail('`languages` has to be a list with a language in it.')
+    const twice = own.find((code, index) => own.indexOf(code) !== index)
+    if (twice) fail(`\`languages\` has "${twice}" twice.`)
     return own.map((code) => ({ code, label: code.toUpperCase() }))
   }
   if (!config.localization) {
@@ -76,7 +88,9 @@ const checkBrand = (key: string, brand: Brand) => {
 }
 
 const checkSender = (key: string, sender: Sender, brands: Record<string, Brand>) => {
-  if (!brands[sender.brand]) fail(`\`senders.${key}.brand\` is "${sender.brand}", which is not in \`brands\`.`)
+  if (brandsOf(sender).length === 0) fail(`\`senders.${key}.brand\` is empty.`)
+  const unknown = brandsOf(sender).find((brand) => !brands[brand])
+  if (unknown !== undefined) fail(`\`senders.${key}.brand\` is "${unknown}", which is not in \`brands\`.`)
   if (!sender.from?.name?.trim()) fail(`\`senders.${key}.from.name\` is empty.`)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender.from.email ?? '')) {
     fail(`\`senders.${key}.from.email\` is not an address: "${sender.from.email}".`)
@@ -98,6 +112,27 @@ const checkCountries = (countries: Record<string, CountryRule>) => {
   }
 }
 
+/** The host's paths as addresses; checked with a sample, so that a wrong one does not wait for the first mail. */
+const readOptOut = (
+  own: MailsPluginOptions['optOut'],
+  { serverURL, apiRoute, languages }: { serverURL: string; apiRoute: string; languages: Language[] }
+): MailsContext['optOut'] => {
+  const builtIn: OptOutPath = ({ language, token }) => `${apiRoute}/${CONTACTS}/opt-out/${language}/${token}`
+  const { page, oneClick } = own ?? { page: builtIn, oneClick: builtIn }
+
+  const address = (name: string, path: OptOutPath): OptOutPath => {
+    if (typeof path !== 'function') fail(`\`optOut.${name}\` has to be a function that gives a path.`)
+    for (const { code } of languages) {
+      const sample = path({ language: code, token: 'sample.token' })
+      if (!/^\/(?![/\\])/.test(sample) || !sample.includes('sample.token')) {
+        fail(`\`optOut.${name}\` has to give a path that starts with one "/" and contains the token, not "${sample}".`)
+      }
+    }
+    return (args) => `${serverURL}${path(args)}`
+  }
+  return { page: address('page', page), oneClick: address('oneClick', oneClick) }
+}
+
 /** Checks everything that can be wrong at start, so a bad setup stops the app instead of a mail. */
 export const resolveOptions = (options: MailsPluginOptions, config: Config): MailsContext => {
   if (!options.secret || options.secret.length < 32) fail('`secret` must have at least 32 characters.')
@@ -110,6 +145,7 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
   if (Object.keys(options.senders ?? {}).length === 0) fail('`senders` is empty.')
   for (const [key, brand] of Object.entries(options.brands)) checkBrand(key, brand)
   for (const [key, sender] of Object.entries(options.senders)) checkSender(key, sender, options.brands)
+  checkMailboxes(options.senders)
 
   const countries = { ...DEFAULT_COUNTRIES, ...options.countries }
   checkCountries(countries)
@@ -127,7 +163,6 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
   return {
     secret: options.secret,
     serverURL,
-    apiURL: `${serverURL}${config.routes?.api ?? '/api'}`,
     languages,
     localized: !options.languages,
     brands: options.brands,
@@ -137,6 +172,7 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
     mediaCollection,
     labels: readLabels(languages, options.labels),
     testRecipients: options.testRecipients ?? [],
+    optOut: readOptOut(options.optOut, { serverURL, apiRoute: config.routes?.api ?? '/api', languages }),
     access: {
       read: options.access?.read ?? canAccessAdmin,
       edit: options.access?.edit ?? canAccessAdmin,

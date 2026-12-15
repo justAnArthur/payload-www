@@ -9,7 +9,7 @@ import { hashContent, hashEmail, normalizeEmail } from '../token'
 import type { DocID, MailKind, MessageStatus, OutgoingMail, Sender } from '../types'
 import { STALE_AFTER, withLock } from './lock'
 import { identityProblems } from '../render/renderMail'
-import { checkRules, loadMessage, loadParties, type MessageDoc, optOutUrl, type Parties, renderMessage } from './prepare'
+import { checkRules, loadMessage, loadParties, type MessageDoc, optOutLinks, type Parties, renderMessage } from './prepare'
 import { cancelUnsent, isSuppressed, takeOff, writeState } from './suppression'
 
 /** Who acts, for the log. Empty when the scheduled job does. */
@@ -121,7 +121,7 @@ export const approveMessage = (
     const prepared = await renderMessage(context, payload, parties, { test: false })
     if (!('html' in prepared)) throw new MailBlockedError(prepared.problems)
 
-    const { kind, brandKey, to, subject, html, text } = prepared
+    const { kind, brandKey, language, to, subject, html, text } = prepared
     const problems = [
       ...(await checkRules(context, payload, parties, { kind, brand: brandKey }, now)),
       ...prepared.problems
@@ -133,6 +133,7 @@ export const approveMessage = (
       status: 'approved',
       kind,
       brand: brandKey,
+      language,
       to,
       subject,
       html,
@@ -144,7 +145,9 @@ export const approveMessage = (
     })
   })
 
-const FROZEN = ['kind', 'brand', 'to', 'subject', 'html', 'text', 'approvedAt', 'approvedBy', 'approvedHash', 'error'] as const
+const FROZEN = [
+  'kind', 'brand', 'language', 'to', 'subject', 'html', 'text', 'approvedAt', 'approvedBy', 'approvedHash', 'error'
+] as const
 
 /** Back to a draft that can be changed. It needs a new approval. */
 export const reopenMessage = (payload: Payload, id: DocID) =>
@@ -265,20 +268,24 @@ const sendLocked = async (
   const loaded = await loadParties(context, payload, message)
   if ('problems' in loaded) return block(loaded.problems)
   const { contact, sender } = loaded.parties
-  const { kind, to, subject, html, text, brand } = message
-  if (!kind || !to || !subject || !html || !text || !brand) return block(['The approved mail is not complete.'])
+  const { kind, to, subject, html, text, brand, language } = message
+  if (!kind || !to || !subject || !html || !text || !brand || !language) return block(['The approved mail is not complete.'])
 
   if (!context.brands[brand]) return block([`The brand "${brand}" is not in the config.`])
 
   const used = await attemptSince(payload, message)
   if (used) return block([`This approval was used already, on ${used}. Look at the send log.`])
 
+  // before the rest: the opt-out link holds the language too, so it would be reported as missing
+  if (language !== contact.language) return block(['The language of the contact changed since the approval.'])
+  if (!context.labels[language]) return block([`The language "${language}" is not set up any more.`])
+
   const emailHash = hashEmail(context.secret, to)
-  const link = optOutUrl(context, contact.language, { test: false, contact: contact.id, emailHash })
+  const links = optOutLinks(context, language, { test: false, contact: contact.id, emailHash })
   const problems = [
     ...(await checkRules(context, payload, loaded.parties, { kind, brand }, now)),
-    // again, since the config or the contact's language may differ from when it was approved
-    ...identityProblems({ html, text }, { kind, brand: context.brands[brand], optOutUrl: link })
+    // again, since the config may differ from when it was approved
+    ...identityProblems({ html, text }, { kind, brand: context.brands[brand], optOutUrl: links.page })
   ]
   if (normalizeEmail(contact.email) !== to) problems.push('The address of the contact changed since the approval.')
   if (message.approvedHash !== hashContent({ kind, sender, to, subject, html, text })) {
@@ -300,7 +307,7 @@ const sendLocked = async (
     subject,
     html,
     text,
-    headers: { ...optOutHeaders(kind, link), ...(await threadHeaders(payload, message)) },
+    headers: { ...optOutHeaders(kind, links.oneClick), ...(await threadHeaders(payload, message)) },
     idempotencyKey: `${MESSAGES}-${id}-${message.updatedAt}`
   }
 
@@ -384,7 +391,7 @@ export const sendTest = async (
       subject: `[Test] ${subject}`,
       html,
       text,
-      headers: optOutHeaders(kind, optOutUrl(context, contact.language, { test: true })),
+      headers: optOutHeaders(kind, optOutLinks(context, contact.language, { test: true }).oneClick),
       idempotencyKey: `${LOG}-${log.id}`
     })
     await payload.update({ collection: LOG, id: log.id, data: { outcome: 'sent', providerId } })

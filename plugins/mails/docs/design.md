@@ -7,7 +7,7 @@ sends them one at a time through the transport their kind is allowed on.
 
 | collection | holds | who writes |
 |---|---|---|
-| `mails` | the design: kind, brand, subject, preheader, blocks (texts localized) | editors |
+| `mails` | the design: kind, brand, subject, preheader, blocks (texts localized, or one `language` per mail with the option `languages`) | editors |
 | `mail-contacts` | person, where found, basis, status, custom fields | editors |
 | `mail-messages` | one mail for one contact: per-send values, findings, follow-up, approval, the frozen result | editors fill the draft; every state change goes through an endpoint |
 | `mail-log` | one row per attempt, written before the transport is called | the plugin only |
@@ -64,6 +64,12 @@ braces is a *problem*. Problems are collected with the place they occur, and any
 approval and the test send. Only the design preview shows a mail that has problems. The optional texts
 (preheader, eyebrow, note, unit) are left out when they are empty in the contact's language.
 
+With the option `languages` a mail names its one language and is refused for a contact of another, its follow-up
+included. Either way the language is frozen at approval, and a contact whose language changed since is not mailed.
+
+The preview is written into a frame with `srcdoc`. A preview page under the API route would need the host to let
+it be framed and run a script, which a strict Content-Security-Policy does not.
+
 ## Opt-out
 
 The layout, not an editor, adds the company, the postal address and the opt-out link to each marketing
@@ -72,6 +78,10 @@ and cold mail, and the result is checked for all three before approval. The link
 links; the POST opts out, and the same URL serves `List-Unsubscribe-Post`. The address hash goes on the
 suppression list, which outlives the contact record, so deleting and re-importing somebody does not
 make them mailable. The contact is opted out too, whatever address it has by then.
+
+A host can serve the page and the one-click address itself (option `optOut`). It gets two functions, one that only
+reads a token and one that opts out; they reach the plugin's options through the config's `custom`, which Payload
+keeps on the server.
 
 ## Rendering
 

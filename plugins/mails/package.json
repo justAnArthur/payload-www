@@ -23,6 +23,12 @@
         "default": "./dist/types.js"
       }
     },
+    "./opt-out": {
+      "import": {
+        "types": "./dist/opt-out.d.ts",
+        "default": "./dist/opt-out.js"
+      }
+    },
     "./client": {
       "import": {
         "types": "./dist/client.d.ts",

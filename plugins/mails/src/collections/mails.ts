@@ -2,11 +2,11 @@ import type { CollectionConfig, Field } from 'payload'
 import { APIError } from 'payload'
 
 import { createBlocks } from '../blocks'
-import { MAILS, MESSAGES } from '../constants'
+import { MAILS, MESSAGES, PACKAGE_NAME } from '../constants'
 import { mailEndpoints } from '../endpoints/mails'
 import type { MailsContext } from '../options'
 
-export const createMailsCollection = (context: MailsContext, apiRoute: string): CollectionConfig => {
+export const createMailsCollection = (context: MailsContext): CollectionConfig => {
   const { access, brands, languages, localized, mediaCollection } = context
   const brandKeys = Object.keys(brands)
 
@@ -18,14 +18,7 @@ export const createMailsCollection = (context: MailsContext, apiRoute: string): 
       group: 'Mails',
       useAsTitle: 'name',
       defaultColumns: ['name', 'kind', 'brand', 'updatedAt'],
-      description: 'Use variables such as {{contact.name}}, {{contact.fields.x}}, {{values.x}} and {{findings.count}}.',
-      livePreview: {
-        url: `${apiRoute}/${MAILS}/preview`,
-        breakpoints: [
-          { name: 'phone', label: 'Phone', width: 375, height: 720 },
-          { name: 'desktop', label: 'Desktop', width: 720, height: 900 }
-        ]
-      }
+      description: 'Use variables such as {{contact.name}}, {{contact.fields.x}}, {{values.x}} and {{findings.count}}.'
     },
     endpoints: mailEndpoints(context),
     fields: [
@@ -71,7 +64,12 @@ export const createMailsCollection = (context: MailsContext, apiRoute: string): 
         localized,
         admin: { description: 'The line that inboxes show after the subject.' }
       },
-      { name: 'blocks', type: 'blocks', required: true, blocks: createBlocks({ localized, mediaCollection }) }
+      { name: 'blocks', type: 'blocks', required: true, blocks: createBlocks({ localized, mediaCollection }) },
+      {
+        name: 'preview',
+        type: 'ui',
+        admin: { position: 'sidebar', components: { Field: `${PACKAGE_NAME}/client#MailPreview` } }
+      }
     ],
     hooks: {
       beforeDelete: [

@@ -11,6 +11,7 @@ const sender = {
   dailyCap: 5, coldSpacingMinutes: 10
 }
 const base: MailsPluginOptions = { secret: SECRET, serverURL: ORIGIN, languages: ['en'], brands: { acme: brand }, senders: { main: sender } }
+const ownPath = ({ token }: { token: string }) => `/bye?token=${token}`
 const start = (change: object, config: object = {}) => () => mailsPlugin({ ...base, ...change })({ ...config } as never)
 
 describe('options stop the app when', () => {
@@ -21,10 +22,16 @@ describe('options stop the app when', () => {
     ['there is no server URL', { serverURL: undefined }, '`serverURL`'],
     ['the server URL is not https', { serverURL: 'http://cms.example.com' }, 'https'],
     ['there is no language', { languages: undefined }, '`languages`'],
+    ['the languages are not a list', { languages: 'en' }, '`languages`'],
+    ['a language is there twice', { languages: ['en', 'en'] }, 'twice'],
+    ['an opt-out path loses the token', { optOut: { page: () => '/bye', oneClick: () => '/bye' } }, '`optOut.page`'],
+    ['an opt-out path leaves the host', { optOut: { page: ownPath, oneClick: ({ token }: { token: string }) => `//x.example/${token}` } }, '`optOut.oneClick`'],
     ['a language has no texts', { languages: ['xx'] }, '`labels.xx`'],
     ['there is no brand', { brands: {} }, '`brands`'],
     ['the brand has no address', { brands: { acme: { ...brand, postalAddress: ' ' } } }, 'postalAddress'],
     ['the sender has an unknown brand', { senders: { main: { ...sender, brand: 'x' } } }, '`senders.main.brand`'],
+    ['one mailbox has two cold senders', { senders: { main: sender, second: { ...sender, from: { name: 'B', email: 'A@acme.example' } } } }, 'one address'],
+    ['the sender has one unknown brand among others', { senders: { main: { ...sender, brand: ['acme', 'x'] } } }, '"x"'],
     ['the sender has no cap', { senders: { main: { ...sender, dailyCap: undefined } } }, 'dailyCap'],
     ['the cold sender has no spacing', { senders: { main: { ...sender, coldSpacingMinutes: undefined } } }, 'coldSpacingMinutes'],
     ['a country allows "none"', { countries: { SK: { cold: ['none'] } } }, 'none'],

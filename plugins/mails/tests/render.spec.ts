@@ -129,3 +129,25 @@ describe('what a mail cannot show is a problem', () => {
     expect((await problemsOf(...blocks)).join()).toContain(problem)
   })
 })
+
+it('a list in the mail may go without sources, a finding about the contact may not', async () => {
+  const list = [{ title: 'After the launch', observed: 'Who looks after the site.' }]
+  const own = await render({ mail: { subject: 'x', blocks: [{ blockType: 'mailFindings', from: 'mail', items: list }] } })
+  expect(own.problems).toEqual([])
+  expect(own.html).not.toContain('Source')
+  const half = await render({
+    mail: { subject: 'x', blocks: [{ blockType: 'mailFindings', from: 'mail', items: [{ ...list[0], sourceName: 'Act 1' }] }] }
+  })
+  expect(half.problems).toEqual(['Findings (block 1), finding 1, source URL is empty in this language.'])
+  expect((await render({ findings: list })).problems).toHaveLength(2)
+})
+
+it('shows a divider, and the name beside a logo that is only a symbol', async () => {
+  const logo = { url: 'https://acme.example/mark.png', alt: '', width: 24, height: 24 }
+  const mail = { subject: 'x', blocks: [{ blockType: 'mailDivider' }, { blockType: 'mailHeading', text: 'y' }] }
+  const named = await render({ mail, brand: { ...brand, logo: { ...logo, withName: true } } })
+  expect(named.problems).toEqual([])
+  expect(named.html).toContain('<hr')
+  expect(named.html).toContain('>Acme</span>')
+  expect((await render({ mail, brand: { ...brand, logo } })).html).not.toContain('>Acme</span>')
+})

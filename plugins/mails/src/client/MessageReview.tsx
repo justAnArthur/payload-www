@@ -6,6 +6,7 @@ import { type CSSProperties, useEffect, useState } from 'react'
 import { MESSAGES } from '../constants'
 import type { Review } from '../send/actions'
 import type { MessageStatus } from '../types'
+import { readError } from './readError'
 
 const ACTIONS: { name: string; label: string; done: string; on: MessageStatus[]; confirm?: string }[] = [
   { name: 'test', label: 'Send a test to me', done: 'The test is on its way to you.', on: ['draft', 'approved'] },
@@ -15,11 +16,6 @@ const ACTIONS: { name: string; label: string; done: string; on: MessageStatus[];
   { name: 'reopen', label: 'Back to draft', done: 'It is a draft again.', on: ['approved', 'failed', 'cancelled'] },
   { name: 'cancel', label: 'Cancel the message', done: 'Cancelled.', on: ['draft', 'approved', 'failed', 'sending'] }
 ]
-
-const readError = async (response: Response) => {
-  const body = (await response.json().catch(() => null)) as { errors?: { message: string }[] } | null
-  return body?.errors?.map(({ message }) => message).join(' ') || `The server answered ${response.status}.`
-}
 
 const box: CSSProperties = { border: '1px solid var(--theme-elevation-150)', borderRadius: 4, padding: 16 }
 

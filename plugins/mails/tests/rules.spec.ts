@@ -36,6 +36,13 @@ describe('rules', () => {
     expect(check(contact({ country }))).toHaveLength(1)
   })
 
+  it('blocks a mail of a brand the sender does not write for', () => {
+    expect(check({ mailBrand: 'other' })).toEqual(['The sender belongs to another brand than the mail.'])
+    const both = { ...sender, brand: ['acme', 'other'] }
+    expect(check({ mailBrand: 'other', sender: both })).toEqual([])
+    expect(check({ mailBrand: 'third', sender: both })).toHaveLength(1)
+  })
+
   it('blocks a basis the country does not list', () => {
     expect(check(contact({ basis: 'none' }))).toHaveLength(1)
     expect(check(contact({ basis: 'customer' }))).toHaveLength(1)

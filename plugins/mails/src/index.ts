@@ -4,7 +4,8 @@ import { createContactsCollection } from './collections/contacts'
 import { createLogCollection, createSuppressionsCollection, locksCollection } from './collections/internal'
 import { createMailsCollection } from './collections/mails'
 import { createMessagesCollection } from './collections/messages'
-import { SEND_DUE_TASK } from './constants'
+import { PACKAGE_NAME, SEND_DUE_TASK } from './constants'
+import { createOptOutActions } from './optOut'
 import { resolveOptions } from './options'
 import { sendDue } from './send/actions'
 import type { MailsPluginOptions } from './types'
@@ -27,9 +28,10 @@ export const mailsPlugin = (options: MailsPluginOptions) => (config: Config): Co
 
   return {
     ...config,
+    custom: { ...config.custom, [PACKAGE_NAME]: createOptOutActions(context) },
     collections: [
       ...(config.collections ?? []),
-      createMailsCollection(context, config.routes?.api ?? '/api'),
+      createMailsCollection(context),
       createContactsCollection(context),
       createMessagesCollection(context),
       createLogCollection(context),

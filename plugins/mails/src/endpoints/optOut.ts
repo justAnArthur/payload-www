@@ -1,5 +1,6 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
+import { BUILT_IN_LABELS } from '../labels'
 import type { MailsContext } from '../options'
 import { optOut } from '../send/suppression'
 import { verifyOptOut } from '../token'
@@ -14,9 +15,10 @@ const PATH = '/opt-out/:language/:token'
 export const optOutEndpoints = (context: MailsContext): Endpoint[] => {
   const read = (req: PayloadRequest) => {
     const { language, token } = req.routeParams as { language: string; token: string }
-    const known = Object.hasOwn(context.labels, language)
-    const code = known ? language : context.languages[0].code
-    return { language: code, labels: context.labels[code], claim: verifyOptOut(context.secret, token) }
+    // a mail already sent keeps its language, also when that left the config
+    const labels = { ...BUILT_IN_LABELS, ...context.labels }
+    const code = Object.hasOwn(labels, language) ? language : context.languages[0].code
+    return { language: code, labels: labels[code], claim: verifyOptOut(context.secret, token) }
   }
 
   const show = ({ language, labels }: ReturnType<typeof read>, text: string, { button = false, status = 200 } = {}) =>
