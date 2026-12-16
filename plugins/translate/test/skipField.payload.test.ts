@@ -30,6 +30,12 @@ const fields: Field[] = [
   }
 ]
 
+/**
+ * one global per test: a global is a single row, and what the target locale lacks matters here, so
+ * every test needs one that was never saved in it. saving nulls is not the same as never saved
+ */
+const globals = { missing: 'site-missing', all: 'site-all' } as const
+
 let payload: Payload
 
 beforeAll(async () => {
@@ -39,9 +45,9 @@ beforeAll(async () => {
     localization: { defaultLocale: 'sk', locales: ['sk', 'cs'] },
     editor: lexicalEditor(),
     collections: [{ slug: 'pages', fields }],
-    globals: [{ slug: 'site', fields }],
+    globals: Object.values(globals).map((slug) => ({ slug, fields })),
     plugins: [translator({
-      collections: ['pages'], globals: ['site'], resolvers: [mark],
+      collections: ['pages'], globals: Object.values(globals), resolvers: [mark],
       // a block in rich text is translated by the host: this one queues its heading and phone
       _options: {
         additionalTraverseRichText: ({ onText, siblingData }) => {
@@ -83,7 +89,7 @@ const source = {
   content: lexical('Pobočka', '+421 2 000')
 }
 
-type Target = { collection: 'pages'; id: number | string } | { global: 'site' }
+type Target = { collection: 'pages'; id: number | string } | { global: typeof globals[keyof typeof globals] }
 
 const read = (target: Target, locale: 'sk' | 'cs') => ('global' in target
   ? payload.findGlobal({ slug: target.global, locale, fallbackLocale: false, depth: 0 })
@@ -104,23 +110,21 @@ const translate = async (target: Target, mode: 'missing' | 'all') => {
 
 const blockOf = (doc: Record<string, any>) => doc.content.root.children[1].fields
 
-const targets: [string, () => Promise<Target>][] = [
+const targets: [string, (test: keyof typeof globals) => Promise<Target>][] = [
   ['a collection document', async () => {
     const page = await payload.create({ collection: 'pages', locale: 'sk', data: source, context: { disableAutoTranslate: true } })
     return { collection: 'pages', id: page.id }
   }],
-  ['a global', async () => {
-    // a global is one shared row, so clear what an earlier test left in the target locale
-    await save({ global: 'site' }, 'cs', { title: null, ga4: null, email: null, offices: [], content: null })
-    await payload.updateGlobal({ slug: 'site', locale: 'sk', data: source, context: { disableAutoTranslate: true } })
-    return { global: 'site' }
+  ['a global', async (test) => {
+    await payload.updateGlobal({ slug: globals[test], locale: 'sk', data: source, context: { disableAutoTranslate: true } })
+    return { global: globals[test] }
   }]
 ]
 
 for (const [name, create] of targets) {
   describe(`skipped fields of ${name}, through a real save`, () => {
     it('are left empty in missing mode, while the rest is translated', async () => {
-      const target = await create()
+      const target = await create('missing')
 
       const cs = await translate(target, 'missing')
 
@@ -138,7 +142,7 @@ for (const [name, create] of targets) {
     })
 
     it('keep the values the target locale has in all mode', async () => {
-      const target = await create()
+      const target = await create('all')
       await translate(target, 'missing')
       const before = await read(target, 'cs')
       await save(target, 'cs', {
