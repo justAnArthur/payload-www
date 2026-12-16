@@ -4,11 +4,12 @@ import { populatePublishedAt } from '../src/collections/hooks/populatePublishedA
 
 describe('populatePublishedAt', () => {
   const call = (
-    args: { data: Record<string, unknown>; operation: 'create' | 'update'; reqData?: unknown }
+    args: { data: Record<string, unknown>; operation: 'create' | 'update'; originalDoc?: Record<string, unknown>; reqData?: unknown }
   ) =>
     populatePublishedAt({
       data: args.data as never,
       operation: args.operation,
+      originalDoc: args.originalDoc,
       req: { data: args.reqData } as never
     } as never)
 
@@ -49,6 +50,17 @@ describe('populatePublishedAt', () => {
     const published = { title: 'X', _status: 'published' }
     const result = call({ data: published, operation: 'update', reqData: published })
     expect((result as { publishedAt: Date }).publishedAt).toBeInstanceOf(Date)
+  })
+
+  it('stamps a draft published without a request, as a scheduled publish does', () => {
+    const result = call({ data: { title: 'X', _status: 'published' }, operation: 'update', originalDoc: { _status: 'draft' } })
+    expect((result as { publishedAt: Date }).publishedAt).toBeInstanceOf(Date)
+  })
+
+  it('leaves what an import saves as published without a date', () => {
+    const data = { title: 'X', _status: 'published' }
+    expect(call({ data, operation: 'create' })).toBe(data)
+    expect(call({ data, operation: 'update', originalDoc: { _status: 'published' } })).toBe(data)
   })
 
   it('keeps the stored publishedAt when a partial update leaves it out of the request', () => {
