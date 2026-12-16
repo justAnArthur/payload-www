@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `populatePublishedAt` dates a document when it is published, not when it is first saved as a
+  draft. The admin autosaves drafts, so an article written on the 1st and published on the 20th
+  showed and sorted as the 1st. A date set by hand is kept. A draft published without a request
+  (Payload's scheduled publishing, the local API) is dated too; a document an import or a seed
+  saves as published without a date stays undated, as before.
 - `populatePublishedAt` keeps the stored `publishedAt` when an API update leaves the field out. It
   looked only at the request, so a `PATCH` of the title alone moved the publication date to now.
   `@justanarthur/payload-plugin-seo` up to 5.2.1 dropped this hook on pages and posts, which hid
