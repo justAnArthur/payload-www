@@ -454,7 +454,7 @@ import {
 
 The factory wires `custom[packageName] = { path: renderPath }`, access (`create`/`update`/`delete`
 require auth, `read` is `anyone` or `authenticatedOrPublished` depending on `isDraft`), and
-`populatePublishedAt` (`beforeChange`). It does **not** install revalidation hooks — those live
+`populatePublishedAt` (`beforeChange`: dates a document without a `publishedAt` when it is published). It does **not** install revalidation hooks — those live
 in the host's `revalidatePlugin()` registration (see [Caching](#caching) below).
 
 ### Caching

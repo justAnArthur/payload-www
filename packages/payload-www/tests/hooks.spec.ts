@@ -41,6 +41,16 @@ describe('populatePublishedAt', () => {
     expect((result as { publishedAt: Date }).publishedAt).toBe(existing)
   })
 
+  it('leaves a draft without a date, and stamps it when it is published', () => {
+    const draft = { title: 'X', _status: 'draft' }
+    expect(call({ data: draft, operation: 'create', reqData: draft })).toBe(draft)
+    expect(call({ data: draft, operation: 'update', reqData: draft })).toBe(draft)
+
+    const published = { title: 'X', _status: 'published' }
+    const result = call({ data: published, operation: 'update', reqData: published })
+    expect((result as { publishedAt: Date }).publishedAt).toBeInstanceOf(Date)
+  })
+
   it('keeps the stored publishedAt when a partial update leaves it out of the request', () => {
     const stored = '2024-01-01T00:00:00.000Z'
     const result = call({
