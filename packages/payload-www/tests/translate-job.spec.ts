@@ -28,6 +28,7 @@ type MockPayload = {
   findByID: ReturnType<typeof vi.fn>
   findGlobal: ReturnType<typeof vi.fn>
   collections: Record<string, unknown>
+  db: { findOne: ReturnType<typeof vi.fn> }
   logger: MockLogger
 }
 
@@ -41,6 +42,8 @@ function mockPayload(): MockPayload {
     findByID: vi.fn().mockResolvedValue({ id: 7, updatedAt: UPDATED_AT }),
     findGlobal: vi.fn().mockResolvedValue({ updatedAt: UPDATED_AT }),
     collections: {},
+    // the job's own row: the task and the workflow check there that the job was not cancelled
+    db: { findOne: vi.fn().mockResolvedValue({ id: 'job-1' }) },
     logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() }
   }
 }
@@ -121,6 +124,7 @@ describe('createTranslateTask', () => {
       context: { disableAutoTranslate: true },
       data: { title: 'Привіт', body: 'Тіло' },
       depth: 0,
+      fallbackLocale: false,
       id: 7,
       locale: 'uk',
       overrideAccess: true,
@@ -144,6 +148,7 @@ describe('createTranslateTask', () => {
       context: { disableAutoTranslate: true },
       data: { navTitle: 'Меню' },
       depth: 0,
+      fallbackLocale: false,
       locale: 'uk',
       overrideAccess: true,
       req: expect.anything()
