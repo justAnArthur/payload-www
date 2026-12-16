@@ -110,6 +110,8 @@ const targets: [string, () => Promise<Target>][] = [
     return { collection: 'pages', id: page.id }
   }],
   ['a global', async () => {
+    // a global is one shared row, so clear what an earlier test left in the target locale
+    await save({ global: 'site' }, 'cs', { title: null, ga4: null, email: null, offices: [], content: null })
     await payload.updateGlobal({ slug: 'site', locale: 'sk', data: source, context: { disableAutoTranslate: true } })
     return { global: 'site' }
   }]
