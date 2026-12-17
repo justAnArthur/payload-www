@@ -17,6 +17,9 @@ pnpm add @justanarthur/payload-plugin-translator
 
 Requires `payload@^3.85.0` and `react@^19`. The plugin reads your `config.localization.locales` —
 it short-circuits (returns the config unchanged) when there's only one locale or no localization.
+If you set Payload's `config.localization.filterAvailableLocales`, the plugin follows it: the review
+view, its bulk action and auto-translate on publish only use the locales it returns for the request.
+With no locale left besides the default one, the admin nav has no **Translations** link.
 
 ## Quick start
 

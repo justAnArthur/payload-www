@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import { TRANSLATE_WORKFLOW_SLUG } from './constants'
+import { availableLocales } from '../utils/availableLocales'
 import { NO_RESOLVER_MESSAGE } from '../utils/noResolver'
 
 
@@ -49,8 +50,8 @@ export function createAutoTranslateCollectionHook(
     if (!req.user) return doc
     if (onlyOnPublished && typed._status && typed._status !== 'published') return doc
 
-    const targetLocales = targetLocalesOption ?? readTargetLocales(req, defaultLocale)
-    if (targetLocales.length === 0) return doc
+    const toLocales = (targetLocalesOption ?? await availableLocales(req)).filter((toLocale) => toLocale !== defaultLocale)
+    if (toLocales.length === 0) return doc
 
     const resolverKey = options.resolverKey ?? readFirstResolverKey(req)
     if (!resolverKey) {
@@ -61,9 +62,6 @@ export function createAutoTranslateCollectionHook(
     }
 
     const updatedAt = typed.updatedAt ?? new Date().toISOString()
-
-    const toLocales = targetLocales.filter((toLocale) => toLocale !== defaultLocale)
-    if (toLocales.length === 0) return doc
 
     try {
       // One workflow per document (not one per locale): it translates every
@@ -115,21 +113,6 @@ function readConfigDefaultLocale(req: unknown): string {
     .payload?.config
   const def = config?.localization?.defaultLocale
   return typeof def === 'string' && def.length > 0 ? def : ''
-}
-
-function readTargetLocales(req: unknown, defaultLocale: string): string[] {
-  if (!req || typeof req !== 'object') return []
-  const list = (req as { payload?: { config?: { localization?: { locales?: unknown } } } })
-    .payload?.config?.localization?.locales
-  if (!Array.isArray(list) || list.length === 0) return []
-  const out: string[] = []
-  for (const entry of list) {
-    const code = typeof entry === 'string' ? entry : (entry as { code?: unknown })?.code
-    if (typeof code === 'string' && code.length > 0 && code !== defaultLocale) {
-      out.push(code)
-    }
-  }
-  return out
 }
 
 function readFirstResolverKey(req: unknown): string {

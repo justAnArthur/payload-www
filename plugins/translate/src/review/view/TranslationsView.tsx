@@ -30,11 +30,13 @@ export const TranslationsView = async ({ initPageResult, params, searchParams }:
   const targetLocale = param(searchParams?.locale)
   const onlyIssues = param(searchParams?.issues) === '1'
   const page = Math.max(1, Number(param(searchParams?.page)) || 1)
-  const { defaultLocale, targetLocales } = readLocales(req)
+  const { defaultLocale, targetLocales } = await readLocales(req)
 
   const content = async () => {
     if (!req.user) return <p className="tr__empty">Log in to review translations.</p>
     if (!tab) return <p>No translated collections or globals are readable for your user.</p>
+
+    if (!targetLocales.length) return <p className="tr__empty">There is no language to translate into: only {defaultLocale.toUpperCase()} is available.</p>
 
     if (entity && targetLocale && targetLocales.includes(targetLocale)) {
       try {
@@ -111,7 +113,7 @@ export const TranslationsView = async ({ initPageResult, params, searchParams }:
                 Only incomplete
               </a>
             </div>
-            {req.user && tab && <BulkActions locales={targetLocales} progress={progress} tab={tab}/>}
+            {req.user && tab && targetLocales.length > 0 && <BulkActions locales={targetLocales} progress={progress} tab={tab}/>}
           </>
         )}
         {body}
