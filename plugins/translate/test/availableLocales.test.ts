@@ -69,3 +69,16 @@ it('refuses a bulk run into a locale that is not available', async () => {
   await expect(run('cs')).rejects.toThrow('Bad Request')
   expect((await run('sk')).status).toBe(200)
 })
+
+it('still flags text in the language of a locale that is not available', async () => {
+  // sqlite's schema push loads drizzle-kit, whose enumerable Array.prototype.random breaks eld (#47)
+  Reflect.deleteProperty(Array.prototype, 'random')
+  available = ['en', 'cs']
+  const slovak = 'Vozidlo si môžete prevziať na ktorejkoľvek našej pobočke, stačí ak nám vopred zavoláte a dohodneme sa na všetkých podrobnostiach prenájmu.'
+  const { id } = await payload.create({ collection: 'pages', locale: 'en', data: { title: 'You can pick the car up at any of our branches, just call us beforehand and we will agree on all the details of the rental.' } })
+  await payload.update({ collection: 'pages', id, locale: 'cs', data: { title: slovak } })
+  const { entities } = await loadCollectionReview({ req: await createLocalReq({ user }, payload), collectionSlug: 'pages' })
+  const page = entities.find((each) => each.id === id)!
+  expect(Object.keys(page.locales)).toEqual(['cs'])
+  expect(page.locales.cs.summary.wrongLanguage).toBe(1)
+})

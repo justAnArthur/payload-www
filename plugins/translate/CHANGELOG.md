@@ -11,8 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The plugin follows Payload's `localization.filterAvailableLocales`. The review view, its bulk action
   and endpoints, and auto-translate on publish used to cover every configured locale; they now use
   only the locales the function returns for the request, as the admin's locale menu does. With none
-  left besides the default one, the **Translations** nav link is hidden. Without the function nothing
-  changes, and a hook's own `targetLocales` option still wins.
+  left besides the default one, the **Translations** nav link is hidden. The wrong-language and
+  same-text checks still compare against every configured locale. A locale that becomes available later
+  starts empty: run *Translate untranslated* for it. Without the function nothing changes, and a
+  hook's own `targetLocales` option still wins.
 - Field-level opt-out: `custom: { translator: { skip: true } }` on a field or tab keeps it out of
   translation in every mode and path (auto-translate, bulk, the editor dialog). Its value is never
   translated or copied from the source, rows built for a new locale leave it out, and the review
