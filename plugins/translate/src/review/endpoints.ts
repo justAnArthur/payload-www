@@ -20,7 +20,7 @@ const readReviewRequest = async (req: PayloadRequest) => {
   if (!req.json) throw new APIError('Content-Type should be json')
 
   const body: ReviewRequest = await req.json()
-  const { targetLocales } = readLocales(req)
+  const { targetLocales } = await readLocales(req)
 
   if (!body.entity || !body.locale || !targetLocales.includes(body.locale)) throw new APIError('Bad Request', 400)
 
@@ -37,7 +37,7 @@ const readReviewRequest = async (req: PayloadRequest) => {
 
 const translateHandler: PayloadHandler = async (req) => {
   const { collectionSlug, globalSlug, id, locale, mode, pluginConfig } = await readReviewRequest(req)
-  const { defaultLocale } = readLocales(req)
+  const { defaultLocale } = await readLocales(req)
   const resolver = pluginConfig.resolvers[0]?.key
 
   if (!resolver) throw new APIError(NO_RESOLVER_MESSAGE, 400)
@@ -75,7 +75,7 @@ const translateHandler: PayloadHandler = async (req) => {
 
 const markReviewedHandler: PayloadHandler = async (req) => {
   const { collectionSlug, globalSlug, id, locale } = await readReviewRequest(req)
-  const { defaultLocale } = readLocales(req)
+  const { defaultLocale } = await readLocales(req)
 
   const { config, doc } = await findEntityWithConfig({
     collectionSlug, globalSlug, id, locale: defaultLocale, overrideAccess: false, req
@@ -98,7 +98,7 @@ const bulkHandler: PayloadHandler = async (req) => {
 
   const body: { tab?: string; locale?: string; mode?: string } = await req.json()
   const pluginConfig = req.payload.config.custom?.translator as TranslatorConfig | undefined
-  const { targetLocales } = readLocales(req)
+  const { targetLocales } = await readLocales(req)
 
   const tabAllowed = body.tab === 'globals'
     ? Boolean(pluginConfig?.globals.length)

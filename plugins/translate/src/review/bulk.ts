@@ -76,7 +76,7 @@ export const queueBulkTranslation = async ({ req, tab, locale, mode }: {
   mode: TranslateMode
 }) => {
   const pluginConfig = req.payload.config.custom?.translator as TranslatorConfig
-  const { defaultLocale, targetLocales } = readLocales(req)
+  const { defaultLocale, targetLocales } = await readLocales(req)
   const locales = locale ? [locale] : targetLocales
   const resolver = pluginConfig.resolvers[0]?.key
   if (!resolver) throw new APIError(NO_RESOLVER_MESSAGE, 400)

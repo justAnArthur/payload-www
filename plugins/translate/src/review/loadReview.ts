@@ -8,6 +8,7 @@ import type {
 
 import { findStoredEntities, findStoredEntity } from '../translate/findEntityWithConfig'
 import type { TranslatorConfig } from '../types'
+import { availableLocales } from '../utils/availableLocales'
 import { buildCrossLocaleTexts } from '../utils/crossLocale'
 import { collectTranslatableFields } from './collectTranslatableFields'
 import { computeStatus, type FieldStatus, type LocaleSummary } from './computeStatus'
@@ -40,11 +41,12 @@ type Doc = Record<string, unknown> & { id?: number | string }
 
 type StatusRow = { entity: string; locale: string; sourceHash?: string; reviewedHash?: string; reviewedAt?: string; reviewedBy?: string; translatedAt?: string; failure?: string | null }
 
-export const readLocales = (req: PayloadRequest) => {
+/** the source locale and the target locales available to this request */
+export const readLocales = async (req: PayloadRequest) => {
   const localization = req.payload.config.localization
   if (!localization) return { defaultLocale: '', targetLocales: [] as string[] }
 
-  const codes = localization.locales.map((each) => typeof each === 'string' ? each : each.code)
+  const codes = await availableLocales(req)
   return { defaultLocale: localization.defaultLocale, targetLocales: codes.filter((code) => code !== localization.defaultLocale) }
 }
 
@@ -66,10 +68,12 @@ const loadStatusRows = async (req: PayloadRequest, keys: string[]): Promise<Stat
 }
 
 /** the wrong-language check, unless the host turned `languageDetection` off */
-export const loadLanguageCheck = (req: PayloadRequest) =>
-  pluginOptions(req)?.languageDetection === false
-    ? Promise.resolve(null)
-    : loadWrongLanguageCheck(readLocales(req).targetLocales.concat(readLocales(req).defaultLocale))
+export const loadLanguageCheck = async (req: PayloadRequest) => {
+  if (pluginOptions(req)?.languageDetection === false) return null
+
+  const { defaultLocale, targetLocales } = await readLocales(req)
+  return loadWrongLanguageCheck(targetLocales.concat(defaultLocale))
+}
 
 // fields are collected per locale in one place so the duplicate check can compare
 // the same field across all of them
@@ -129,7 +133,7 @@ export const loadCollectionReview = async ({ req, collectionSlug, page = 1, limi
   const config = req.payload.collections[collectionSlug as CollectionSlug]?.config
   if (!config) throw new Error(`unknown collection ${collectionSlug}`)
 
-  const { defaultLocale, targetLocales } = readLocales(req)
+  const { defaultLocale, targetLocales } = await readLocales(req)
   const check = await loadLanguageCheck(req)
 
   const sources = await req.payload.find({
@@ -209,7 +213,7 @@ export const loadCollectionReview = async ({ req, collectionSlug, page = 1, limi
 
 /** every configured global with a summary for every target locale */
 export const loadGlobalsReview = async ({ req, globalSlugs }: { req: PayloadRequest; globalSlugs: string[] }) => {
-  const { defaultLocale, targetLocales } = readLocales(req)
+  const { defaultLocale, targetLocales } = await readLocales(req)
   const check = await loadLanguageCheck(req)
   const rows = await loadStatusRows(req, globalSlugs.map((globalSlug) => entityKey({ globalSlug })))
 
@@ -259,7 +263,7 @@ export const parseEntityKey = (key: string) => {
 
 /** field-level review of one entity in one target locale */
 export const loadEntityLocaleReview = async ({ req, entity, locale }: { req: PayloadRequest; entity: string; locale: string }) => {
-  const { defaultLocale } = readLocales(req)
+  const { defaultLocale, targetLocales } = await readLocales(req)
   const { collectionSlug, globalSlug, id } = parseEntityKey(entity)
 
   const config = globalSlug
@@ -277,7 +281,6 @@ export const loadEntityLocaleReview = async ({ req, entity, locale }: { req: Pay
   const row = rows.find((each) => each.locale === locale)
 
   // every locale's fields feed the cross-locale map; only the requested locale's status is returned
-  const { targetLocales } = readLocales(req)
   const targetByLocale: Record<string, Doc | undefined> = {}
   for (const each of targetLocales) {
     targetByLocale[each] = await read(each)
