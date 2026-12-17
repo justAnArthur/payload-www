@@ -1,11 +1,15 @@
 import { render } from '@react-email/render'
-import { Fragment, type ReactNode } from 'react'
+import { type CSSProperties, Fragment, type ReactNode } from 'react'
 
 import { MAX_IMAGES } from '../constants'
 import type { Brand, DocID, FindingRow, KeyValueRow, Labels, MailKind, Sender } from '../types'
 import { createInterpolator, type Interpolator, type Scope } from '../variables'
-import { createTheme, Panels, Table, type Theme } from './primitives'
+import { type HeroBlock, renderHero } from './hero'
+import { renderInlineLinks } from './inlineLinks'
+import { addOutlook, GhostEnd, GhostStart, PREVIEW_FILLER, WIDTH } from './mailApps'
+import { cellWidth, createTheme, Panels, Table, type Theme } from './primitives'
 import { renderRichText, type RichText } from './richText'
+import { linkSiteNames } from './siteNames'
 
 type MailBlock = { blockType: string } & Record<string, unknown>
 
@@ -53,7 +57,12 @@ type BlockContext = {
   images: Set<string>
   /** The text version has no layout, so what only makes sense in columns is written differently. */
   forText: boolean
+  /** How wide the content is on a computer, in pixels. */
+  room: number
 }
+
+/** The card without its padding and borders. */
+const CARD_ROOM = WIDTH - 2 * 40 - 2
 
 type StatItem = { label?: string; note?: string; value?: string; unit?: string }
 
@@ -89,7 +98,8 @@ const HeadingBlock = (block: MailBlock, { interpolate, theme }: BlockContext, wh
 const ButtonBlock = (block: MailBlock, { interpolate, theme: { body, colors } }: BlockContext, where: string) => (
   <Table style={{ marginTop: 24 }}>
     <tr>
-      <td align="center" style={{ backgroundColor: colors.button, borderRadius: 999 }}>
+      {/* Outlook does not know the padding of a link, so it gets it from the cell */}
+      <td align="center" style={{ backgroundColor: colors.button, borderRadius: 999, msoPaddingAlt: '15px 20px' } as CSSProperties}>
         <a
           href={interpolate.url(block.url as string, `${where}, URL`)}
           style={{
@@ -109,21 +119,29 @@ const ButtonBlock = (block: MailBlock, { interpolate, theme: { body, colors } }:
   </Table>
 )
 
-const ImageBlock = async (block: MailBlock, { interpolate, mediaUrl, images }: BlockContext, where: string) => {
+/** The address of a picked file or a link, which is then one of the mail's images. */
+const imageSource = async (block: MailBlock, { interpolate, mediaUrl, images }: BlockContext, where: string) => {
   const media = block.media as DocID | { id: DocID } | null | undefined
   const id = media && typeof media === 'object' ? media.id : media
   const picked = id ? await mediaUrl(id) : null
   if (id && !picked) interpolate.problems.push(`${where}: the file does not exist any more.`)
 
-  const width = block.width as number | undefined
   const src = picked ?? interpolate.url(block.url as string, `${where}, URL`)
   if (src) images.add(src)
+  return src
+}
+
+const ImageBlock = async (block: MailBlock, context: BlockContext, where: string) => {
+  const { interpolate, room } = context
+  const width = block.width as number | undefined
+  const src = await imageSource(block, context, where)
 
   return (
     <img
       src={src || undefined}
       alt={interpolate.text(block.alt as string, `${where}, alternative text`)}
-      width={width || undefined}
+      // only Outlook goes by this; it would show a large file in its own size
+      width={Math.min(width || room, room)}
       style={{ display: 'block', width: width || '100%', maxWidth: '100%', height: 'auto', border: 0, marginTop: 24 }}
     />
   )
@@ -175,11 +193,12 @@ const FindingsBlock = (block: MailBlock, context: BlockContext, where: string) =
 
   const items = rows.map((row, index) => {
     const place = `${where}, finding ${index + 1}`
-    // what a message claims about its contact always names the source; a list that is the same for all may go without
-    const unsourced = ownItems && !row.sourceName?.trim() && !row.sourceUrl?.trim()
+    // what a message claims about its contact names the source, unless somebody said that this one needs none; a list
+    // that is the same for all may go without
+    const unsourced = ownItems ? !row.sourceName?.trim() && !row.sourceUrl?.trim() : row.withoutSource === true
     return {
       title: interpolate.text(row.title, `${place}, title`),
-      observed: interpolate.text(row.observed, `${place}, what was observed`),
+      observed: renderInlineLinks(row.observed, { interpolate, where: `${place}, what was observed`, color: colors.accent }),
       source: unsourced ? null : (
         <>
           <br />
@@ -220,6 +239,7 @@ const FindingsBlock = (block: MailBlock, context: BlockContext, where: string) =
 }
 
 const BLOCK_NAMES: Record<string, string> = {
+  mailHero: 'Hero',
   mailHeading: 'Heading',
   mailText: 'Text',
   mailButton: 'Button',
@@ -231,10 +251,10 @@ const BLOCK_NAMES: Record<string, string> = {
   mailFooter: 'Footer text'
 }
 
-const renderBlocks = (blocks: MailBlock[], context: BlockContext, inside = ''): Promise<ReactNode[]> =>
+const renderBlocks = (blocks: MailBlock[], context: BlockContext, { inside = '', first = 1 } = {}): Promise<ReactNode[]> =>
   Promise.all(
     blocks.map(async (block, index) => {
-      const where = `${inside}${BLOCK_NAMES[block.blockType] ?? block.blockType} (block ${index + 1})`
+      const where = `${inside}${BLOCK_NAMES[block.blockType] ?? block.blockType} (block ${index + first})`
       return <Fragment key={index}>{await renderBlock(block, context, where)}</Fragment>
     })
   )
@@ -262,10 +282,17 @@ const renderBlock = async (block: MailBlock, context: BlockContext, where: strin
     case 'mailColumns': {
       const columns = (block.columns as { blocks?: MailBlock[] }[] | undefined) ?? []
       const cells = await Promise.all(
-        columns.map((column, index) => renderBlocks(column.blocks ?? [], context, `${where}, column ${index + 1}, `))
+        columns.map((column, index) => renderBlocks(
+          column.blocks ?? [],
+          { ...context, room: Math.floor((context.room * cellWidth(columns.length)) / 100) },
+          { inside: `${where}, column ${index + 1}, ` }
+        ))
       )
       return context.forText ? cells : <Panels cells={cells} />
     }
+    case 'mailHero':
+      interpolate.problems.push(`${where}: it has to be the first block of the mail, and there can be one.`)
+      return null
     default:
       interpolate.problems.push(`${where}: mails cannot show this block.`)
       return null
@@ -277,8 +304,11 @@ const PHONE_CSS = [
   '.m-card { padding: 28px 22px !important }',
   '.m-cell { display: block !important; width: auto !important }',
   '.m-gap { display: block !important; height: 10px !important; width: auto !important }',
+  '.m-bar { padding: 18px 22px 22px !important }',
   '.m-h1 { font-size: 32px !important; line-height: 37px !important }',
-  '}'
+  '}',
+  // Apple Mail, where it makes links of dates and phone numbers all the same
+  'a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important }'
 ].join('')
 
 const BrandMark = ({ brand, theme }: { brand: Brand; theme: Theme }) => {
@@ -305,6 +335,8 @@ const BrandMark = ({ brand, theme }: { brand: Brand; theme: Theme }) => {
   return brand.websiteUrl ? <a href={brand.websiteUrl} style={{ textDecoration: 'none' }}>{mark}</a> : mark
 }
 
+const HERO_PLACE = 'Hero (block 1)'
+
 /**
  * Renders a mail for one contact. The result always comes with its `problems`; a caller may only send
  * it when there are none.
@@ -327,7 +359,9 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
 
   const all = mail.blocks ?? []
   const footers = all.filter(({ blockType }) => blockType === 'mailFooter')
-  const blocks = all.filter(({ blockType }) => blockType !== 'mailFooter')
+  const content = all.filter(({ blockType }) => blockType !== 'mailFooter')
+  const hero = content[0]?.blockType === 'mailHero' ? content[0] : undefined
+  const blocks = hero ? content.slice(1) : content
   if (blocks.length === 0) interpolate.problems.push('The mail has no content.')
 
   const privacyUrl = typeof brand.privacyUrl === 'string' ? brand.privacyUrl : brand.privacyUrl?.[args.language]
@@ -337,8 +371,11 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
   const images = new Set(brand.logo ? [brand.logo.url] : [])
 
   const createDocument = async (forText: boolean) => {
-    const context: BlockContext = { interpolate, theme, labels, findings, mediaUrl: args.mediaUrl, images, forText }
-    const content = await renderBlocks(blocks, context)
+    const context: BlockContext = { interpolate, theme, labels, findings, mediaUrl: args.mediaUrl, images, forText, room: CARD_ROOM }
+    const top = hero && renderHero(hero as HeroBlock, {
+      interpolate, theme, forText, where: HERO_PLACE, src: await imageSource(hero, context, HERO_PLACE)
+    })
+    const cards = await renderBlocks(blocks, context, { first: hero ? 2 : 1 })
     const footer = await renderBlocks(footers, context)
 
     return (
@@ -347,27 +384,41 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="color-scheme" content="light" />
+          {/* Apple Mail: no links of its own, and no other size than the one given */}
+          <meta name="format-detection" content="telephone=no,date=no,address=no,email=no" />
+          <meta name="x-apple-disable-message-reformatting" />
           <title>{subject}</title>
           {brand.fonts?.cssUrl && <link rel="stylesheet" href={brand.fonts.cssUrl} />}
           <style dangerouslySetInnerHTML={{ __html: PHONE_CSS }} />
         </head>
         <body style={{ margin: 0, padding: 0, background: colors.background }}>
           {preheader && !forText && (
-            <div style={{ display: 'none', maxHeight: 0, overflow: 'hidden' }}>{preheader}</div>
+            <div style={{ display: 'none', maxHeight: 0, overflow: 'hidden', msoHide: 'all' } as CSSProperties}>
+              {preheader + PREVIEW_FILLER}
+            </div>
           )}
           <Table style={{ background: colors.background }}>
             <tr>
               <td align="center" style={{ padding: '28px 12px' }}>
-                <Table style={{ maxWidth: 560, textAlign: 'left' }}>
+                <GhostStart />
+                <Table style={{ maxWidth: WIDTH, textAlign: 'left' }}>
                   <tr>
                     <td style={{ padding: '0 0 20px' }}>{!forText && <BrandMark brand={brand} theme={theme} />}</td>
                   </tr>
+                  {!forText && top}
                   <tr>
                     <td
                       className="m-card"
-                      style={{ background: colors.card, border: `1px solid ${colors.border}`, borderRadius: 4, padding: 40 }}
+                      style={{
+                        background: colors.card,
+                        border: `1px solid ${colors.border}`,
+                        ...(hero && { borderTop: 0 }),
+                        borderRadius: hero ? '0 0 4px 4px' : 4,
+                        padding: 40
+                      }}
                     >
-                      {content}
+                      {forText && top}
+                      {cards}
                     </td>
                   </tr>
                   <tr>
@@ -385,6 +436,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
                     </td>
                   </tr>
                 </Table>
+                <GhostEnd />
               </td>
             </tr>
           </Table>
@@ -393,7 +445,8 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
     )
   }
 
-  const html = await render(await createDocument(false))
+  const written = await render(await createDocument(false))
+  const html = addOutlook(linkSiteNames(written, [args.contact?.site, brand.websiteUrl], colors.text), theme)
   const text = await render(await createDocument(true), {
     plainText: true,
     htmlToTextOptions: {

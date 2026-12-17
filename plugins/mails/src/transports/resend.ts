@@ -11,7 +11,8 @@ export const resendTransport = ({ apiKey }: { apiKey: string }): MailTransport =
   return {
     name: 'resend',
     kinds: ['transactional', 'marketing'],
-    send: async ({ kind, from, to, replyTo, subject, html, text, headers, idempotencyKey }) => {
+    inlineImages: true,
+    send: async ({ kind, from, to, replyTo, subject, html, text, headers, idempotencyKey, inlineImages }) => {
       // also here, so that a host that widens `kinds` by hand does not get past it
       if (kind === 'cold') throw new Error('Resend does not carry cold mail.')
 
@@ -29,7 +30,10 @@ export const resendTransport = ({ apiKey }: { apiKey: string }): MailTransport =
           subject,
           html,
           text,
-          headers
+          headers,
+          attachments: inlineImages?.map(({ contentId, contentType, filename, content }) => ({
+            content: content.toString('base64'), filename, content_type: contentType, content_id: contentId
+          }))
         }),
         signal: AbortSignal.timeout(60_000)
       })

@@ -58,8 +58,9 @@ describe('from draft to sent', () => {
     expect(main.sent).toHaveLength(1)
     const [sent] = main.sent
     expect(sent).toMatchObject({ to: person.email, from, subject: 'About studio.example' })
+    expect(sent.text).toContain('Hi Jana, I looked at studio.example.')
+    expect(sent.html).toContain('Hi Jana, I looked at <a href="https://studio.example"')
     for (const body of [sent.html, sent.text]) {
-      expect(body).toContain('Hi Jana, I looked at studio.example.')
       expect(body).toContain('Acme Ltd, 1 Example Street, 811 01 Bratislava')
       expect(body).toContain(`${ORIGIN}/api/mail-contacts/opt-out/en/`)
     }
@@ -429,4 +430,34 @@ describe('opt-out', () => {
     expect(await app.request('POST', '/mail-contacts/opt-out/en/1')).toMatchObject({ status: 400 })
     expect(await statusOf(person.id)).toBe('active')
   })
+})
+
+it('keeps a hero and a finding without a source, and gives the finding to the follow-up', async () => {
+  const hero = { blockType: 'mailHero', url: 'https://acme.example/a.png', alt: 'x' }
+  const blocks = [{ ...hero, label: 'Score', score: '{{values.score}}', of: 'of 100' }, { blockType: 'mailFindings', from: 'message' }]
+  const mail = await createMail(app.payload, { blocks })
+  expect(mail.blocks[0]).toMatchObject({ hasScore: true, max: 100 })
+  expect((await createMail(app.payload, { blocks: [{ ...hero, hasScore: false }] })).blocks[0].score).toBeFalsy()
+  await expect(createMail(app.payload, { blocks: [hero] })).rejects.toThrow('Label')
+
+  const finding = { title: 'x', observed: 'See [it](https://studio.example/a).' }
+  const data = { values: [{ key: 'score', value: '57' }], followUp: { mail: mail.id } }
+  await expect(draft({ findings: [finding] })).rejects.toThrow('Source')
+  const { message } = await draft({ ...data, mail: mail.id, findings: [{ ...finding, withoutSource: true }] })
+  const { hash, problems, text } = await reviewMessage(context(), app.payload, message.id, now)
+  expect(problems).toEqual([])
+  expect(text).toContain('Score: 57 of 100\n\n1. x\nSee it (https://studio.example/a).')
+
+  // written by hand, since the approval would look for the image on the internet
+  expect(hash).toBeTruthy()
+  const { html, to, subject, kind, brand: key, language } = { ...(await reviewMessage(context(), app.payload, message.id, now)), brand: 'acme', language: 'en' }
+  await writeState(app.payload, message.id, { status: 'approved', html, text, to, subject, kind, brand: key, language, approvedHash: hash, approvedAt: now.toISOString() })
+  await send(message.id)
+  const { docs: [next] } = await app.payload.find({ collection: 'mail-messages', where: { followUpOf: { equals: message.id } }, depth: 0 })
+  expect(next.findings).toMatchObject([{ ...finding, withoutSource: true }])
+})
+
+it('a recommended contact names who recommended them', async () => {
+  await expect(createContact(app.payload, { basis: 'referred', source: ' ' })).rejects.toThrow('Where the contact was found')
+  expect((await createContact(app.payload, { basis: 'referred', source: 'Robin Doe, by phone' })).basis).toBe('referred')
 })

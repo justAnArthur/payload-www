@@ -20,6 +20,7 @@ export type MailsContext = {
   countries: Record<string, CountryRule>
   coldPauseDays: number
   mediaCollection?: string
+  inlineImages: boolean
   labels: Record<string, Labels>
   testRecipients: string[]
   optOut: { page: OptOutPath; oneClick: OptOutPath }
@@ -162,6 +163,11 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
   for (const [key, sender] of Object.entries(options.senders)) checkSender(key, sender, options.brands)
   checkMailboxes(options.senders)
 
+  if (options.inlineImages) {
+    const unable = Object.keys(options.senders).find((key) => !options.senders[key].transport.inlineImages)
+    if (unable) fail(`\`inlineImages\` is on, but the transport of \`senders.${unable}\` does not say that it sends them.`)
+  }
+
   const countries = { ...DEFAULT_COUNTRIES, ...options.countries }
   checkCountries(countries)
 
@@ -183,6 +189,7 @@ export const resolveOptions = (options: MailsPluginOptions, config: Config): Mai
     countries,
     coldPauseDays,
     mediaCollection,
+    inlineImages: options.inlineImages ?? false,
     labels: readLabels(languages, options.labels),
     testRecipients: options.testRecipients ?? [],
     optOut: readOptOut(options.optOut, { serverURL, apiRoute: config.routes?.api ?? '/api', languages }),

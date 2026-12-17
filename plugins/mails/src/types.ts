@@ -3,8 +3,8 @@ import type { PayloadRequest } from 'payload'
 export const MAIL_KINDS = ['transactional', 'marketing', 'cold'] as const
 export type MailKind = (typeof MAIL_KINDS)[number]
 
-/** Why this person may be contacted. `none` is never enough. */
-export const CONTACT_BASES = ['optedIn', 'customer', 'published', 'none'] as const
+/** Why this person may be contacted. `referred`: somebody who knows them recommended it. `none` is never enough. */
+export const CONTACT_BASES = ['optedIn', 'customer', 'published', 'referred', 'none'] as const
 export type ContactBasis = (typeof CONTACT_BASES)[number]
 
 export const CONTACT_STATUSES = ['active', 'optedOut', 'bounced'] as const
@@ -15,6 +15,9 @@ export type MessageStatus = (typeof MESSAGE_STATUSES)[number]
 
 export type DocID = number | string
 
+/** An image that travels in the mail. The HTML shows it with `src="cid:<contentId>"`. */
+export type InlineImage = { contentId: string; filename: string; contentType: string; content: Buffer }
+
 export type OutgoingMail = {
   kind: MailKind
   from: { name: string; email: string }
@@ -24,6 +27,8 @@ export type OutgoingMail = {
   html: string
   text: string
   headers: Record<string, string>
+  /** Only with the option `inlineImages`. */
+  inlineImages?: InlineImage[]
   /** Stable per message, for providers that drop repeated requests. */
   idempotencyKey: string
 }
@@ -37,6 +42,8 @@ export type MailTransport = {
    * Required when it carries cold mail. `null` says that there is none: a mail catcher on this machine.
    */
   mailbox?: string | null
+  /** It sends the `inlineImages` of a mail with it. Required for the option of that name. */
+  inlineImages?: boolean
   /**
    * Resolves once the provider or server accepted the mail, with its message id. Rejects otherwise;
    * with a `RecipientRejectedError` when the address itself does not exist.
@@ -53,6 +60,13 @@ export type BrandColors = {
   accent: string
   button: string
   buttonText: string
+  /** The score bar of a hero. By default it has the colors of the button. */
+  bar: string
+  barText: string
+  barMuted: string
+  /** The line under the site's name, and the full part of the strip. */
+  barAccent: string
+  barTrack: string
 }
 
 export type Brand = {
@@ -143,6 +157,12 @@ export type MailsPluginOptions = {
   coldPauseDays?: number
   /** Slug of the upload collection image blocks can pick from. Without it they take a URL. */
   mediaCollection?: string
+  /**
+   * Sends the images in the mail, so they show without being loaded from the internet. The approval keeps a
+   * fingerprint of each image that was seen; before the send they are fetched again, and the mail does not go when
+   * one is another. Default `false`: the mail links to them.
+   */
+  inlineImages?: boolean
   /** Texts per language. `en`, `sk`, `cs`, `de` and `uk` are built in. */
   labels?: Record<string, Partial<Labels>>
   /**
@@ -174,5 +194,13 @@ export type MailsPluginOptions = {
   schedule?: { cron: string; queue: string }
 }
 
-export type FindingRow = { title?: string; observed?: string; sourceName?: string; sourceUrl?: string }
+export type FindingRow = {
+  title?: string
+  /** May have links, written as `[words](https://…)`. */
+  observed?: string
+  sourceName?: string | null
+  sourceUrl?: string | null
+  /** Only on a finding of a message: its text has the link, or it needs none. */
+  withoutSource?: boolean | null
+}
 export type KeyValueRow = { key?: string; value?: string }

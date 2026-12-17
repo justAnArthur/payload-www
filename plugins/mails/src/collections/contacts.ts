@@ -65,6 +65,7 @@ export const createContactsCollection = (context: MailsContext): CollectionConfi
           { label: 'Opted in', value: 'optedIn' },
           { label: 'Customer', value: 'customer' },
           { label: 'Published business contact', value: 'published' },
+          { label: 'Recommended by somebody who knows them', value: 'referred' },
           { label: 'None', value: 'none' }
         ]
       },
@@ -72,9 +73,10 @@ export const createContactsCollection = (context: MailsContext): CollectionConfi
         name: 'source',
         type: 'text',
         label: 'Where the contact was found',
-        admin: { description: 'A page, a form or an event; the proof for the basis.' },
+        admin: { description: 'A page, a form or an event, or who recommended them; the proof for the basis.' },
         validate: (value: string | null | undefined, { siblingData }: { siblingData: { basis?: string } }) =>
-          Boolean(value?.trim()) || siblingData?.basis === 'none' || 'Needed as the proof for the basis.'
+          Boolean(value?.trim()) || siblingData?.basis === 'none'
+          || (siblingData?.basis === 'referred' ? 'Name who recommended them.' : 'Needed as the proof for the basis.')
       },
       {
         name: 'optedInAt',

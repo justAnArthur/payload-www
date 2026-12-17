@@ -5,7 +5,7 @@ import { assertAccess } from '../access'
 import type { MailsContext } from '../options'
 import { type MailDesign, renderMail } from '../render/renderMail'
 import { createMediaUrl, optOutLinks } from '../send/prepare'
-import { describeImage, readImage } from '../send/images'
+import { describeImage, readImage, toDataUrl } from '../send/images'
 import type { FindingRow } from '../types'
 
 const SAMPLE_FINDINGS: FindingRow[] = ['First', 'Second', 'Third'].map((ordinal) => ({
@@ -25,7 +25,7 @@ export const mailEndpoints = (context: MailsContext): Endpoint[] => [
       const { url } = ((await req.json?.()) ?? {}) as { url?: unknown }
       if (typeof url !== 'string') throw new APIError('`url` is missing.', 400, undefined, true)
       const result = await readImage(url, new URL(context.serverURL).origin, { signal: req.signal })
-      return Response.json('problem' in result ? { problem: describeImage(url, result.problem) } : result)
+      return Response.json('problem' in result ? { problem: describeImage(url, result.problem) } : { data: toDataUrl(result), hash: result.hash })
     }
   },
   {

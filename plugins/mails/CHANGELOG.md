@@ -6,6 +6,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The database schema changes, so a database with migrations needs a new one.
+
+### Added
+
+- Hero block: a picture from edge to edge at the top of the card, with an optional link and an optional score bar
+  under it. The score is text, so it shows while pictures are blocked.
+- `inlineImages`: images travel in the mail. The approval keeps a fingerprint of each one that was seen, and the
+  mail is not sent when an image is another one by then. A transport of your own has to declare that it sends them.
+- Links in what was observed in a finding, written as `[words](https://…)`.
+- A finding of a message can go without a source of its own when somebody ticks that. The default stays: it needs one.
+- The basis `referred` for a contact that somebody recommended. It is only for cold mail, and no country allows it
+  by default.
+- `smtpTransport` sends `data:` images in the HTML as inline attachments.
+
+### Changed
+
+- Outlook on Windows gets a mail of 560 pixels, buttons with padding, images that fit, and fonts it has.
+- The preview line is not followed by the first words of the mail.
+- Names of websites are links in the color of their text, so that Gmail and Apple Mail do not make blue ones. Apple
+  Mail is told to leave dates, phone numbers and addresses alone.
+- `[words](address)` in what was observed is now a link. With an address that is not a full link it blocks the mail.
+
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - `mailsPlugin`: mails made of blocks with a live preview, contacts with a basis and a status, and one

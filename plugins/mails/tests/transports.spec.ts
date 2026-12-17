@@ -21,6 +21,8 @@ const mail: OutgoingMail = {
   idempotencyKey: 'key-1'
 }
 
+const image = { contentId: 'a@image', filename: 'image-1.png', contentType: 'image/png', content: Buffer.from('an image') }
+
 describe('smtp', () => {
   const received: ParsedMail[] = []
   const server = new SMTPServer({
@@ -61,6 +63,30 @@ describe('smtp', () => {
     expect(got.headerLines.find(({ key }) => key === 'list-unsubscribe')?.line).toContain('<https://cms.example.com/x>')
   })
 
+  it('carries a `data:` image as an inline attachment, and leaves a linked one alone', async () => {
+    const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const linked = '<img src="https://acme.example/logo.png" alt="">'
+    const { id } = await smtpTransport({ host: '127.0.0.1', port }).send({
+      ...mail, html: `<img src="data:image/png;base64,${pixel}" alt="Home page">${linked}`
+    })
+    const got = received.find(({ messageId }) => messageId === id)
+    expect(got?.attachments).toHaveLength(1)
+    const [image] = got?.attachments ?? []
+    expect(image).toMatchObject({ contentType: 'image/png', related: true })
+    expect(image.content.toString('base64')).toBe(pixel)
+    expect(got?.headerLines.find(({ key }) => key === 'content-type')?.line).toContain('multipart/alternative')
+    expect(got?.html).toContain(linked)
+  })
+
+  it('sends the images of a mail with it, where the HTML shows them', async () => {
+    const { id } = await smtpTransport({ host: '127.0.0.1', port }).send({ ...mail, html: '<img src="cid:a@image">', inlineImages: [image] })
+    const got = received.find(({ messageId }) => messageId === id)
+    expect(got?.attachments).toHaveLength(1)
+    expect(got?.attachments[0]).toMatchObject({
+      cid: 'a@image', contentType: 'image/png', contentDisposition: 'inline', filename: 'image-1.png', related: true, content: image.content
+    })
+  })
+
   it('tells an address that does not exist from other refusals', async () => {
     const { send } = smtpTransport({ host: '127.0.0.1', port })
     await expect(send({ ...mail, to: 'gone@studio.example' })).rejects.toBeInstanceOf(RecipientRejectedError)
@@ -88,6 +114,16 @@ describe('resend', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({
       from: '"Árthur A" <arthur@acme.example>', to: ['jana@studio.example'], reply_to: 'reply@acme.example', headers: mail.headers
     })
+  })
+
+  it('posts the images of a mail with it', async () => {
+    const fetch = vi.fn(async () => Response.json({ id: 'abc' }))
+    vi.stubGlobal('fetch', fetch)
+    await resendTransport({ apiKey: 'k' }).send({ ...mail, inlineImages: [image] })
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string).attachments).toEqual([
+      { content: image.content.toString('base64'), filename: 'image-1.png', content_type: 'image/png', content_id: 'a@image' }
+    ])
   })
 
   it('does not post a cold mail, whatever `kinds` says', async () => {

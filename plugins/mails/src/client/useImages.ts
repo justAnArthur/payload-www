@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IMAGES_AT_ONCE, MAX_IMAGES } from '../constants'
 import { readError } from './readError'
 
-type Answer = { data: string } | { problem: string }
+type Answer = { data: string; hash: string } | { problem: string }
 
 const IMAGES = 'img[src]'
 
@@ -113,23 +113,32 @@ export const useImages = (html: string | undefined, endpoint: string, { delay = 
   }, [])
 
   const result = useMemo(() => {
-    if (html === undefined) return { shown: '', checked: false, problems: [] }
+    if (html === undefined) return { shown: '', checked: false, problems: [], hashes: {} }
     const mail = parse(html)
     for (const image of mail.querySelectorAll(IMAGES)) {
       const answer = answers.get(image.getAttribute('src')!)
       if (answer && 'data' in answer) image.setAttribute('src', answer.data)
       else image.removeAttribute('src')
     }
-    const found = [...sourcesOf(html)].map((src) => answers.get(src))
+    const sources = [...sourcesOf(html)]
+    const found = sources.map((src) => answers.get(src))
     return {
       shown: `<!doctype html>${mail.documentElement.outerHTML}`,
       checked: found.every((answer) => answer !== undefined),
-      problems: found.flatMap((answer) => (answer && 'problem' in answer ? [answer.problem] : []))
+      problems: found.flatMap((answer) => (answer && 'problem' in answer ? [answer.problem] : [])),
+      /** Fingerprints of the images that are shown, by address. */
+      hashes: Object.fromEntries(sources.flatMap((src) => {
+        const answer = answers.get(src)
+        return answer && 'data' in answer ? [[src, answer.hash]] : []
+      })) as Record<string, string>
     }
   }, [html, answers])
 
   /** Asks again for the images that had a problem. */
   const retry = () => forget([...answers].filter(([, answer]) => 'problem' in answer).map(([src]) => src))
 
-  return { ...result, retry }
+  /** Asks again for all of them. */
+  const reload = () => forget([...asked.current.keys()])
+
+  return { ...result, retry, reload }
 }

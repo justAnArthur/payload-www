@@ -7,7 +7,8 @@ import type { MailsContext } from '../options'
 import { addWorkingDays, capacityProblem, transportProblems } from '../rules'
 import { hashContent, hashEmail, normalizeEmail } from '../token'
 import type { DocID, MailKind, MessageStatus, OutgoingMail, Sender } from '../types'
-import { imageProblems } from './images'
+import { loadImages } from './images'
+import { changedImages, hashesOf, type ImageHashes, loadApproved, loadInline, putInline } from './inline'
 import { STALE_AFTER, withLock } from './lock'
 import { identityProblems } from '../render/renderMail'
 import { checkRules, loadMessage, loadParties, type MessageDoc, optOutLinks, type Parties, renderMessage } from './prepare'
@@ -64,6 +65,8 @@ export type Review = {
   text?: string
   /** What an approval has to send back. Only on a draft that may be approved. */
   hash?: string
+  /** Fingerprints of the approved images, when they travel in the mail. */
+  images?: ImageHashes
   problems: string[]
 }
 
@@ -89,6 +92,7 @@ export const reviewMessage = async (
       subject: subject ?? undefined,
       html,
       text: text ?? undefined,
+      images: message.images ?? undefined,
       problems: []
     }
   }
@@ -123,18 +127,22 @@ const prepareApproval = async (context: MailsContext, payload: Payload, message:
 
 /**
  * Freezes the mail as it stands. `hash` is the one from the review the person saw; when the mail, the
- * contact or the values changed since, the approval is refused.
+ * contact or the values changed since, the approval is refused. `seen` has the fingerprints of the images that were
+ * shown; it counts when they travel in the mail, since what goes out is then up to this approval.
  */
 export const approveMessage = async (
   context: MailsContext,
   payload: Payload,
-  { id, hash, actor, now }: { id: DocID; hash: unknown; actor: Actor; now?: Date }
+  { id, hash, seen, actor, now }: { id: DocID; hash: unknown; seen?: unknown; actor: Actor; now?: Date }
 ) => {
   // before the lock: a slow image must not hold up the other mails of the sender. The same hash below means the
   // same HTML, so also the same images
-  const { images } = await prepareApproval(context, payload, await loadMessage(payload, id), hash, now ?? new Date())
-  const unseen = await imageProblems(context, images)
-  if (unseen.length > 0) throw new MailBlockedError(unseen)
+  const { images: sources } = await prepareApproval(context, payload, await loadMessage(payload, id), hash, now ?? new Date())
+  const { images, problems } = await (context.inlineImages ? loadInline : loadImages)(context, sources)
+  if (problems.length > 0) throw new MailBlockedError(problems)
+  if (context.inlineImages && changedImages(images, seen).length > 0) {
+    throw new ConflictError('An image changed since you saw it. Look at the mail again.')
+  }
 
   await locked(payload, id, async (message) => {
     // not the time of the request: the images may have taken a while
@@ -149,6 +157,7 @@ export const approveMessage = async (
       subject,
       html,
       text,
+      images: context.inlineImages ? hashesOf(images) : null,
       approvedAt: at.toISOString(),
       approvedBy: actor?.email,
       approvedHash: hash,
@@ -158,7 +167,7 @@ export const approveMessage = async (
 }
 
 const FROZEN = [
-  'kind', 'brand', 'language', 'to', 'subject', 'html', 'text', 'approvedAt', 'approvedBy', 'approvedHash', 'error'
+  'kind', 'brand', 'language', 'to', 'subject', 'html', 'text', 'images', 'approvedAt', 'approvedBy', 'approvedHash', 'error'
 ] as const
 
 /** Back to a draft that can be changed. It needs a new approval. */
@@ -227,8 +236,8 @@ const createFollowUp = async (payload: Payload, { message, contact }: Parties, n
       contact: contact.id,
       sender: message.sender,
       values: message.values?.map(({ key, value }) => ({ key, value })),
-      findings: message.findings?.map(({ title, observed, sourceName, sourceUrl }) => ({
-        title, observed, sourceName, sourceUrl
+      findings: message.findings?.map(({ title, observed, sourceName, sourceUrl, withoutSource }) => ({
+        title, observed, sourceName, sourceUrl, withoutSource
       })),
       sendAfter: addWorkingDays(now, message.followUp.afterWorkingDays ?? 5).toISOString()
     }
@@ -248,29 +257,54 @@ const optOutHeaders = (kind: MailKind, link: string): Record<string, string> =>
     ? {}
     : { 'List-Unsubscribe': `<${link}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
 
+/** Why an approved mail has to wait, or `null` when it may go now. */
+const waitReason = async (payload: Payload, message: MessageDoc, { kind, sender }: { kind: MailKind; sender: Sender }, now: Date) => {
+  if (message.sendAfter && new Date(message.sendAfter) > now) return `This mail is due on ${message.sendAfter}.`
+  return capacityProblem({ kind, sender, ...(await latestAttempts(payload, message.sender, now)), now })
+}
+
+/** The images that travel in an approved mail, with the approval they were loaded for. */
+type Loaded = Awaited<ReturnType<typeof loadApproved>> & { approvedAt?: string | null }
+
+const loadForSend = async (context: MailsContext, payload: Payload, message: MessageDoc, now: Date): Promise<Loaded | undefined> => {
+  const { status, kind, images, approvedAt } = message
+  if (status !== 'approved' || !images) return undefined
+  // first, so that the job does not load the images of every waiting mail each time
+  const sender = context.senders[message.sender]
+  const wait = kind && sender && (await waitReason(payload, message, { kind, sender }, now))
+  if (wait) throw new NotNowError(wait)
+  return { ...(await loadApproved(context, images)), approvedAt }
+}
+
 /**
  * Sends one approved message. Every rule is checked again here, because days may lie between the
  * approval and this moment.
  */
-export const sendMessage = (
+export const sendMessage = async (
   context: MailsContext,
   payload: Payload,
-  { id, actor, now = new Date() }: { id: DocID; actor: Actor; now?: Date }
-) =>
-  locked(payload, id, (message) =>
+  { id, actor, now }: { id: DocID; actor: Actor; now?: Date }
+) => {
+  // before the lock: a slow image must not hold up the other mails of the sender
+  const loaded = await loadForSend(context, payload, await loadMessage(payload, id), now ?? new Date())
+  return locked(payload, id, (message) =>
     // two senders must not write to one contact at the same moment, each not seeing the other's mail
-    withLock(payload, `contact:${message.contact}`, () => sendLocked(context, payload, message, actor, now))
+    withLock(payload, `contact:${message.contact}`, () =>
+      sendLocked(context, payload, message, { actor, loaded, now: now ?? new Date() })
+    )
   )
+}
 
 const sendLocked = async (
   context: MailsContext,
   payload: Payload,
   message: MessageDoc,
-  actor: Actor,
-  now: Date
+  { actor, loaded: images, now }: { actor: Actor; loaded?: Loaded; now: Date }
 ): Promise<void> => {
   const { id } = message
   assertStatus(message, ['approved'])
+  // approved again while the images loaded, with other ones or with links
+  if ((message.images || images) && images?.approvedAt !== message.approvedAt) throw new ConflictError('The message changed. Try again.')
 
   const block = async (problems: string[]): Promise<never> => {
     await writeState(payload, id, { status: 'failed', error: problems.join(' ') })
@@ -303,12 +337,11 @@ const sendLocked = async (
   if (message.approvedHash !== hashContent({ kind, sender, to, subject, html, text })) {
     problems.push('The sender changed in the config since the approval.')
   }
+  if (images) problems.push(...images.problems)
+  if (images && !sender.transport.inlineImages) problems.push(`The transport "${sender.transport.name}" does not send images in a mail.`)
   if (problems.length > 0) return block(problems)
 
-  if (message.sendAfter && new Date(message.sendAfter) > now) {
-    throw new NotNowError(`This mail is due on ${message.sendAfter}.`)
-  }
-  const wait = capacityProblem({ kind, sender, ...(await latestAttempts(payload, message.sender, now)), now })
+  const wait = await waitReason(payload, message, { kind, sender }, now)
   if (wait) throw new NotNowError(wait)
 
   const mail: OutgoingMail = {
@@ -317,7 +350,7 @@ const sendLocked = async (
     to,
     replyTo: sender.replyTo,
     subject,
-    html,
+    ...(images ? putInline(html, images.images) : { html }),
     text,
     headers: { ...optOutHeaders(kind, links.oneClick), ...(await threadHeaders(payload, message)) },
     idempotencyKey: `${MESSAGES}-${id}-${message.updatedAt}`
@@ -387,6 +420,9 @@ export const sendTest = async (
   const problems = [...transportProblems(kind, sender), ...prepared.problems]
   if (problems.length > 0) throw new MailBlockedError(problems)
 
+  const inline = context.inlineImages ? await loadInline(context, prepared.images) : undefined
+  if (inline && inline.problems.length > 0) throw new MailBlockedError(inline.problems)
+
   const log = await payload.create({
     collection: LOG,
     data: {
@@ -401,7 +437,7 @@ export const sendTest = async (
       to: recipient,
       replyTo: sender.replyTo,
       subject: `[Test] ${subject}`,
-      html,
+      ...(inline ? putInline(html, inline.images) : { html }),
       text,
       headers: optOutHeaders(kind, optOutLinks(context, contact.language, { test: true }).oneClick),
       idempotencyKey: `${LOG}-${log.id}`
@@ -437,8 +473,8 @@ export const sendDue = async (context: MailsContext, payload: Payload, now?: Dat
   const result = { sent: 0, failed: 0, waiting: 0 }
   for (const { id } of docs) {
     try {
-      // its own time for each mail: the ones before it may have taken minutes
-      await sendMessage(context, payload, { id, actor: null, now: now ?? new Date() })
+      // without `now` each mail has its own time: the ones before it may have taken minutes
+      await sendMessage(context, payload, { id, actor: null, now })
       result.sent++
     } catch (error) {
       // both are kept on the message and in the log; anything else is a fault and stops the job

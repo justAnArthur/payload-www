@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { lookup } from 'node:dns'
 import { type IncomingMessage, request as requestHttp } from 'node:http'
 import { request as requestHttps } from 'node:https'
@@ -13,8 +14,16 @@ const TIMEOUT = 10_000
 /** For all images of an approval, so that it ends before a proxy or a serverless host ends it. */
 const APPROVAL_TIMEOUT = 30_000
 
-/** The address of an image as `data:`, or what is wrong with it, to be read after the address. */
-export type ImageResult = { data: string } | { problem: string }
+export type ReadImage = {
+  type: string
+  bytes: Buffer
+  /** A fingerprint of the bytes. */
+  hash: string
+}
+/** The image, or what is wrong with it, to be read after the address. */
+export type ImageResult = ReadImage | { problem: string }
+
+export const toDataUrl = ({ type, bytes }: ReadImage) => `data:${type};base64,${bytes.toString('base64')}`
 
 class ImageProblem extends Error {}
 
@@ -146,7 +155,7 @@ export const readImage = async (
     if (broken) throw broken
     const bytes = Buffer.concat(chunks)
     const type = typeOf(bytes)
-    return type ? { data: `data:${type};base64,${bytes.toString('base64')}` } : { problem: 'is not a PNG, JPEG or GIF' }
+    return type ? { type, bytes, hash: createHash('sha256').update(bytes).digest('hex') } : { problem: 'is not a PNG, JPEG or GIF' }
   } catch (error) {
     if (limit.aborted) return { problem: `did not load within ${timeout / 1000} seconds` }
     if (error instanceof ImageProblem) return { problem: error.message }
@@ -158,14 +167,17 @@ export const readImage = async (
 
 export const describeImage = (src: string, problem: string) => `The image ${src} ${problem}.`
 
-/** What is wrong with the images of a mail, for the approval. It can take a while, so hold no lock meanwhile. */
-export const imageProblems = async (
+/** The images of a mail by address, and what is wrong with the others. It can take a while, so hold no lock meanwhile. */
+export const loadImages = async (
   { serverURL }: MailsContext,
   sources: string[],
   timeout = APPROVAL_TIMEOUT
-): Promise<string[]> => {
+): Promise<{ images: Map<string, ReadImage>; problems: string[] }> => {
+  const images = new Map<string, ReadImage>()
   // rendering reports it already; this keeps the work within limits whoever calls
-  if (sources.length > MAX_IMAGES) return [`The mail has ${sources.length} images; at most ${MAX_IMAGES} are allowed.`]
+  if (sources.length > MAX_IMAGES) {
+    return { images, problems: [`The mail has ${sources.length} images; at most ${MAX_IMAGES} are allowed.`] }
+  }
   const signal = AbortSignal.timeout(timeout)
   const { origin } = new URL(serverURL)
   const problems: string[] = []
@@ -174,8 +186,9 @@ export const imageProblems = async (
     for (let src = waiting.shift(); src !== undefined; src = waiting.shift()) {
       const result = await readImage(src, origin, { signal })
       if ('problem' in result) problems.push(describeImage(src, result.problem))
+      else images.set(src, result)
     }
   }
   await Promise.all(Array.from({ length: IMAGES_AT_ONCE }, work))
-  return problems
+  return { images, problems }
 }

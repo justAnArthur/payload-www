@@ -45,6 +45,7 @@ describe('options stop the app when', () => {
     ['the cold sender has no spacing', { senders: { main: { ...sender, coldSpacingMinutes: undefined } } }, 'coldSpacingMinutes'],
     ['a country allows "none"', { countries: { SK: { cold: ['none'] } } }, 'none'],
     ['a country code is not one', { countries: { Slovakia: { cold: [] } } }, 'ISO'],
+    ['a transport does not send images in a mail', { inlineImages: true }, '`senders.main`'],
     ['the media collection is unknown', { mediaCollection: 'media' }, 'mediaCollection']
   ])('%s', (_, change, message) => expect(start(change)).toThrow(message))
 

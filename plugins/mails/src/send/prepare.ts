@@ -9,6 +9,7 @@ import { hashContent, hashEmail, normalizeEmail, type OptOutClaim, signOptOut } 
 import type {
   Brand, ContactBasis, ContactStatus, DocID, FindingRow, KeyValueRow, MailKind, MessageStatus, Sender
 } from '../types'
+import type { ImageHashes } from './inline'
 import { isSuppressed } from './suppression'
 
 export type ContactDoc = {
@@ -46,6 +47,7 @@ export type MessageDoc = {
   subject?: string | null
   html?: string | null
   text?: string | null
+  images?: ImageHashes | null
   approvedAt?: string | null
   approvedHash?: string | null
   providerId?: string | null
