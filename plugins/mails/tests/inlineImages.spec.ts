@@ -4,7 +4,10 @@ import type { AddressInfo } from 'node:net'
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { type App, createContact, createMail, createMessage, fakeTransport, startApp } from './app'
+import { resolveOptions } from '../src/options'
+import { sendMessage } from '../src/send/actions'
+import { writeState } from '../src/send/suppression'
+import { type App, brand, createContact, createMail, createMessage, fakeTransport, SECRET, startApp } from './app'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const HASH = createHash('sha256').update(PNG).digest('hex')
@@ -12,8 +15,13 @@ const HASH = createHash('sha256').update(PNG).digest('hex')
 /** What is at `/changing.png`; nothing when it is empty. */
 let current = PNG
 let asked: string[] = []
-const host = createServer(({ url: path = '' }, response) => {
+/** Runs once, before the next answer. */
+let whileLoading: (() => Promise<unknown>) | undefined
+const host = createServer(async ({ url: path = '' }, response) => {
   asked.push(path)
+  const action = whileLoading
+  whileLoading = undefined
+  await action?.()
   if (path === '/changing.png') return response.writeHead(current.length > 0 ? 200 : 404).end(current)
   if (path.startsWith('/heavy.png')) return response.writeHead(200).end(Buffer.concat([PNG, Buffer.alloc(2.5 * 1024 * 1024, path)]))
   response.writeHead(200).end(PNG)
@@ -25,17 +33,18 @@ describe('images that travel in the mail', () => {
   let token: string
   const main = fakeTransport(undefined, { inlineImages: true })
   const changed = Buffer.concat([PNG, Buffer.from('another one')])
+  const options = () => ({
+    serverURL: origin,
+    inlineImages: true,
+    testRecipients: ['me@acme.example'],
+    senders: { main: { brand: 'acme', from: { name: 'A', email: 'a@acme.example' }, transport: main.transport, dailyCap: 99, coldSpacingMinutes: 0.0001 } }
+  })
   const source = () => `${origin}/changing.png`
 
   beforeAll(async () => {
     await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
     origin = `http://127.0.0.1:${(host.address() as AddressInfo).port}`
-    app = await startApp({
-      serverURL: origin,
-      inlineImages: true,
-      testRecipients: ['me@acme.example'],
-      senders: { main: { brand: 'acme', from: { name: 'A', email: 'a@acme.example' }, transport: main.transport, dailyCap: 99, coldSpacingMinutes: 0.0001 } }
-    })
+    app = await startApp(options())
     token = await app.login('users', 'me@acme.example')
   }, 60_000)
   afterAll(async () => {
@@ -142,5 +151,60 @@ describe('images that travel in the mail', () => {
     const answers = await Promise.all([post(id, 'send'), post(id, 'send')])
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
     expect(main.sent).toHaveLength(1)
+  })
+
+  /** With other options than the app, as after a change of the config. */
+  const sendWith = (id: number | string, change: object) =>
+    sendMessage({ ...resolveOptions({ ...options(), secret: SECRET, brands: { acme: brand }, countries: { SK: { cold: ['published'] } } }, app.config as never), ...change }, app.payload, { id, actor: null })
+
+  it('go as they were approved when the option changes after it', async () => {
+    const inMail = await draft('/changing.png')
+    await approve(inMail, '/changing.png')
+    await sendWith(inMail, { inlineImages: false })
+    expect(main.sent[0].inlineImages).toHaveLength(1)
+
+    const linked = await draft('/changing.png')
+    await approve(linked, '/changing.png')
+    await writeState(app.payload, linked, { images: null })
+    await sendWith(linked, { inlineImages: true })
+    expect(main.sent[1].inlineImages).toBeUndefined()
+    expect(main.sent[1].html).toContain(source())
+  })
+
+  it('do not go through a transport that does not send them', async () => {
+    const id = await draft('/changing.png')
+    await approve(id, '/changing.png')
+    const { main: sender } = options().senders
+    const senders = { main: { ...sender, transport: { ...sender.transport, inlineImages: false } } }
+    await expect(sendWith(id, { senders })).rejects.toThrow('does not send images in a mail')
+    expect(main.sent).toHaveLength(0)
+  })
+
+  it.each([
+    ['with the images of another approval', {}],
+    ['with links', { images: null }]
+  ])('do not go when the mail is approved again %s while they load', async (_, state) => {
+    const id = await draft('/changing.png')
+    await approve(id, '/changing.png')
+    whileLoading = () => writeState(app.payload, id, { approvedAt: new Date(Date.now() + 1000).toISOString(), ...state })
+    const { status, text } = await post(id, 'send')
+    expect([status, text]).toEqual([409, expect.stringContaining('The message changed')])
+    expect(main.sent).toHaveLength(0)
+    expect((await get(id)).status).toBe('approved')
+  })
+
+  it('cannot be changed by hand, and an approved mail can be saved as it is', async () => {
+    const id = await draft('/changing.png')
+    await app.payload.update({ collection: 'mail-messages', id, data: { findings: [{ title: 'x', observed: 'y', withoutSource: true }, { title: 'x', observed: 'y', sourceName: 'n', sourceUrl: 'https://a.example' }] } })
+    await approve(id, '/changing.png')
+    const { findings } = await get(id)
+    // as a message was before the box was there
+    const before = findings.map((row: object, index: number) => (index === 0 ? row : { ...row, withoutSource: undefined }))
+    await app.payload.update({ collection: 'mail-messages', id, data: { images: { [source()]: 'other' }, findings: before } })
+    await app.payload.db.updateOne({ collection: 'mail-messages', id, data: { findings: findings.map((row: object, index: number) => (index === 0 ? row : { ...row, withoutSource: null })) }, returning: false })
+    await app.payload.update({ collection: 'mail-messages', id, data: { findings } })
+    expect((await get(id)).images).toEqual({ [source()]: HASH })
+    const ticked = findings.map((row: object) => ({ ...row, withoutSource: true }))
+    await expect(app.payload.update({ collection: 'mail-messages', id, data: { findings: ticked } })).rejects.toThrow('findings cannot change')
   })
 })

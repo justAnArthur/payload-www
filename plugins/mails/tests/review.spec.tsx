@@ -122,8 +122,14 @@ it('approves the images that were shown', async () => {
   await open()
   answer({ data: DATA, hash: 'seen' })
   await settle()
+  later = { data: DATA, hash: 'new' }
   await act(async () => approve().click())
   expect(approved).toEqual({ hash: 'h', images: { [IMAGE]: 'seen' } })
+
+  // it was refused, since the image is another one now: that one is shown, and can be approved
+  await settle()
+  await act(async () => approve().click())
+  expect(approved).toEqual({ hash: 'h', images: { [IMAGE]: 'new' } })
 })
 
 it('says when an image of an approved mail is another one now', async () => {

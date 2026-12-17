@@ -137,5 +137,8 @@ export const useImages = (html: string | undefined, endpoint: string, { delay = 
   /** Asks again for the images that had a problem. */
   const retry = () => forget([...answers].filter(([, answer]) => 'problem' in answer).map(([src]) => src))
 
-  return { ...result, retry }
+  /** Asks again for all of them. */
+  const reload = () => forget([...asked.current.keys()])
+
+  return { ...result, retry, reload }
 }

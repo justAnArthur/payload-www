@@ -109,12 +109,13 @@ npm, and its successor `react-email` 6 installs a dev server, esbuild and Tailwi
 table-based elements needed are in `src/render/primitives.tsx`.
 
 Gmail and Apple Mail link names of websites by themselves, which is unreadable on a dark bar, and they leave links
-alone. So `siteNames.ts` links them first. Its pattern takes whole names in any alphabet: one for plain letters would
-find `a.example` in "Čajovňa.example", the site of somebody else. An accent is dropped only when the mail already knows the
-resulting site.
+alone. So `siteNames.ts` links them first. Nobody sees such a link in the review, so it takes only whole names, from one
+space to the next but for punctuation, in any alphabet and across bold or linked parts. Anything looser finds the site
+of somebody else: `a.example` in "Čajovňa.example", `s.com` in "Levi's.com". An accent is dropped only when the mail
+already knows the resulting site.
 
 Outlook on Windows lays mails out with Word. What it needs is in conditional comments (`mailApps.tsx`), put in after
-React, which writes no comments.
+React, which cannot write them.
 
 ## Not in this version
 

@@ -257,6 +257,8 @@ describe('for the mail programs', () => {
       '<!--[if mso]></td></tr></table><![endif]-->'
     ])
     expect(html).not.toContain('m-ghost')
+    const own = await render({ brand: { ...brand, fonts: { heading: "'Playfair Display', 'Times New Roman'", body: 'Inter, Verdana' } } })
+    expect(own.html).toMatch(/td,div,p[^}]*font-family:Verdana!important}h1,h2[^}]*font-family:'Times New Roman'!important/)
     expect(html).toContain('mso-padding-alt:15px 20px')
     expect(html).toContain('width="120"')
 

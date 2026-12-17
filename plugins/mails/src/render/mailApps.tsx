@@ -3,7 +3,7 @@ import type { Theme } from './primitives'
 /** The mail's width in pixels. Outlook on Windows does not know `max-width`, so it gets a table of this width. */
 export const WIDTH = 560
 
-// React writes no comments, so these stand where one goes. A text in a mail is escaped and cannot look like them
+// React cannot write a comment of ours, so these stand where one goes. A text in a mail is escaped and cannot look like them
 const GHOST_START = 'm-ghost-start'
 const GHOST_END = 'm-ghost-end'
 
@@ -13,11 +13,14 @@ export const GhostEnd = () => <i className={GHOST_END} />
 /** After the preview line, so that an inbox does not go on with the first words of the mail. */
 export const PREVIEW_FILLER = '͏‌ '.repeat(90)
 
-/** Outlook shows Times New Roman when it does not have the first font of a list. */
+const GENERIC = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-.*)$/i
+
+/** Outlook shows Times New Roman when it does not have the first font of a list, so it gets the last one. */
 const officeFont = (stack: string) => {
-  const last = stack.split(',').at(-1)?.trim().toLowerCase()
-  if (last === 'serif') return 'Georgia,serif'
-  return last === 'monospace' ? "'Courier New',monospace" : 'Arial,sans-serif'
+  const last = stack.split(',').at(-1)?.trim() ?? ''
+  if (!GENERIC.test(last) && /^(["']?)[\w -]+\1$/.test(last)) return last
+  if (/^(?:ui-)?serif$/i.test(last)) return 'Georgia,serif'
+  return /monospace$/i.test(last) ? "'Courier New',monospace" : 'Arial,sans-serif'
 }
 
 /** Puts in what only Outlook on Windows reads. It lays mails out with Word. */

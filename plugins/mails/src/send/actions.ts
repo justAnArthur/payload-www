@@ -303,7 +303,8 @@ const sendLocked = async (
 ): Promise<void> => {
   const { id } = message
   assertStatus(message, ['approved'])
-  if (message.images && images?.approvedAt !== message.approvedAt) throw new ConflictError('The message changed. Try again.')
+  // approved again while the images loaded, with other ones or with links
+  if ((message.images || images) && images?.approvedAt !== message.approvedAt) throw new ConflictError('The message changed. Try again.')
 
   const block = async (problems: string[]): Promise<never> => {
     await writeState(payload, id, { status: 'failed', error: problems.join(' ') })

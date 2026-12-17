@@ -158,7 +158,8 @@ they travel in the mail, the logo included.
 Gmail and Apple Mail turn `studio.example` into a blue link. The plugin makes such a name a link itself, in the color
 of its text: names with a common ending, and those the mail knows from the contact's site, the brand's website or
 another link. A name with accents is a link only when the mail knows the site without them: with the contact's site
-`cajovna.example`, "Čajovňa.example" leads there. Otherwise nothing is guessed; write the link yourself.
+`cajovna.example`, "Čajovňa.example" leads there. Otherwise nothing is guessed; write the link yourself. Dates, phone numbers and addresses are left alone
+by Apple Mail; Gmail has no such switch.
 
 ### Languages
 

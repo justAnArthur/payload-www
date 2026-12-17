@@ -1,33 +1,38 @@
 /**
  * Gmail and Apple Mail turn the name of a website into a blue link of their own, which cannot be read on a dark
  * background. They leave a name alone that is a link already, so each gets one that looks like the text around it.
+ * Nobody sees such a link before the mail goes out, so in doubt there is none.
  */
 
-/** A letter with its accents, which can be characters of their own (as macOS writes them), or a digit. */
-const CHARACTER = '\\p{L}\\p{M}\\p{N}'
+/** A letter with its accents, which can be characters of their own (as macOS writes them), a digit or a hyphen. */
+const CHARACTER = '[\\p{L}\\p{M}\\p{N}-]'
 
 /**
- * A whole name: not a part of a longer one, of a mail address or of a link. Any alphabet counts, so that of "Čajovňa.example"
- * nothing is left over that looks like "a.example", the site of somebody else.
+ * A whole name, from one space to the next but for the punctuation around it. Whatever else touches it may be a part of
+ * it: "Levi's.com" is not the site "s.com", and "Čajovňa.example" not the site "a.example".
  */
+// an escaped quote counts as several, see `linkRun`
 const NAME = new RegExp(
-  `(?<![${CHARACTER}\\p{Cf}@._/:-])(?:[${CHARACTER}-]+\\.)+[${CHARACTER}]{2,}`
-  + `(?![${CHARACTER}\\p{Cf}@_-]|\\.[${CHARACTER}]|/\\S|:\\d)`,
+  `(?<=(?:^|\\s)[\\p{Ps}\\p{Pi}"']{0,12})(?:${CHARACTER}+\\.)+${CHARACTER}{2,}`
+  + '(?=[\\p{Pe}\\p{Pf}\\p{Pi}"\'.,;:!?…]{0,12}(?:\\s|$))',
   'gu'
 )
 
 /**
- * Endings that make a name a website also when nothing else in the mail says so. Others ("readme.md", "Node.js") can
- * be something else. In small letters, because "the end.No" is a missing space.
+ * Endings that make a name a website also when nothing else in the mail says so. Others can be something else: a file
+ * ("readme.md"), or a word after a missing space ("done.no"). In small letters, because "done.Net" is such a word too.
  */
 const ENDINGS = new Set((
   'com net org info biz eu app dev io shop store online site '
-  + 'at be bg ch cz de dk ee es fi fr gr hr hu ie it lt lu lv nl no pl pt ro se si sk ua uk us'
+  + 'bg ch cz de dk ee fi fr gr hr hu ie lt lu lv nl pl pt ro sk ua uk'
 ).split(' '))
 
 const ASCII = /^[\x21-\x7e]+$/
 const VOID = new Set(['br', 'hr', 'img', 'input', 'link', 'meta'])
+/** Text goes on through these. Every other element ends it. */
+const INLINE = new Set(['a', 'b', 'em', 'i', 'span', 'strong', 'u'])
 const TOKEN = /<!--[\s\S]*?-->|<(\/?)([a-z][a-z0-9]*)([^>]*)>|[^<]+/gi
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" }
 
 /** `undefined` for what is no address. */
 const read = (address: string): URL | undefined => {
@@ -63,31 +68,60 @@ const addressOf = (name: string, known: Map<string, string>): string | undefined
   return known.get(name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase())
 }
 
+type Text = { html: string; color: string; skip: boolean }
+
+/** The texts that a reader sees as one, with a link on each name that is whole in one of them. */
+const linkRun = (texts: Text[], known: Map<string, string>) => {
+  // an escaped character is repeated to the length it has in the HTML, so that the places stay the same
+  const plain = texts.map(({ html }) => html.replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity].repeat(entity.length)))
+  const names = [...plain.join('').matchAll(NAME)].map(({ 0: name, index }) => ({ name, start: index, end: index + name.length }))
+
+  let offset = 0
+  for (const text of texts) {
+    const start = offset
+    const { html, color, skip } = text
+    offset += html.length
+    if (skip) continue
+    let done = 0
+    let linked = ''
+    for (const name of names) {
+      const address = name.start >= start && name.end <= offset && addressOf(name.name, known)
+      if (!address) continue
+      linked += `${html.slice(done, name.start - start)}<a href="${address}" style="color:${color};text-decoration:none">${name.name}</a>`
+      done = name.end - start
+    }
+    text.html = linked + html.slice(done)
+  }
+}
+
 /** `html` is what React wrote: each attribute and text is escaped, so a `>` always ends a tag. */
 export const linkSiteNames = (html: string, sites: (string | null | undefined)[], fallbackColor: string): string => {
   const known = knownHosts(html, sites)
   const start = html.indexOf('<body')
-  const open: { color: string; skip: boolean }[] = [{ color: fallbackColor, skip: false }]
+  const open = [{ color: fallbackColor, skip: false }]
+  const parts: { html: string }[] = []
+  const runs: Text[][] = [[]]
 
-  const body = html.slice(start).replace(TOKEN, (token, close?: string, name?: string, attributes = '') => {
-    if (name) {
-      const tag = name.toLowerCase()
-      if (close) open.pop()
-      else if (!VOID.has(tag)) {
-        const { color, skip } = open[open.length - 1]
-        open.push({
-          color: /(?<![\w-])color:([^;"]+)/.exec(attributes)?.[1] ?? color,
-          skip: skip || tag === 'a' || /display:\s*none/.test(attributes)
-        })
-      }
-      return token
-    }
+  for (const [token, close, name, attributes] of html.slice(start).matchAll(TOKEN)) {
     const { color, skip } = open[open.length - 1]
-    if (token.startsWith('<') || skip) return token
-    return token.replace(NAME, (site) => {
-      const address = addressOf(site, known)
-      return address ? `<a href="${address}" style="color:${color};text-decoration:none">${site}</a>` : site
-    })
-  })
-  return html.slice(0, start) + body
+    if (!name) {
+      // a comment too: React puts one between two texts
+      const text = { html: token, color, skip }
+      parts.push(text)
+      if (!token.startsWith('<')) runs[runs.length - 1].push(text)
+      continue
+    }
+    const tag = name.toLowerCase()
+    parts.push({ html: token })
+    if (!INLINE.has(tag)) runs.push([])
+    if (close) open.pop()
+    else if (!VOID.has(tag)) {
+      open.push({
+        color: /(?<![\w-])color:([^;"]+)/.exec(attributes)?.[1] ?? color,
+        skip: skip || tag === 'a' || /display:\s*none/.test(attributes)
+      })
+    }
+  }
+  for (const run of runs) linkRun(run, known)
+  return html.slice(0, start) + parts.map((part) => part.html).join('')
 }
