@@ -32,6 +32,8 @@ const editor = lexicalEditor({
   ]
 })
 
+export const LINKS_HINT = 'A link is written as [words](https://example.com).'
+
 /** `localized` follows the site's languages; without it a mail is written in the one language it names. */
 export const createBlocks = ({ localized, mediaCollection }: { localized: boolean; mediaCollection?: string }): Block[] => {
   const text = (name: string, field: Partial<TextField> = {}) =>
@@ -71,33 +73,79 @@ export const createBlocks = ({ localized, mediaCollection }: { localized: boolea
     fields: [text('label'), text('url', { label: 'URL' })]
   }
 
+  const picture = (): Field[] => [
+    ...(mediaCollection
+      ? [
+          {
+            name: 'media',
+            type: 'upload',
+            relationTo: mediaCollection,
+            admin: { description: 'PNG, JPEG or GIF; other formats do not show in every mail client.' },
+            filterOptions: { mimeType: { in: ['image/png', 'image/jpeg', 'image/gif'] } }
+          } as Field
+        ]
+      : []),
+    {
+      name: 'url',
+      type: 'text',
+      label: 'URL',
+      required: !mediaCollection,
+      admin: {
+        description: mediaCollection ? 'Used when no file is picked, e.g. {{values.screenshot}}.' : undefined
+      }
+    },
+    text('alt', { label: 'Alternative text' })
+  ]
+
   const image: Block = {
     slug: 'mailImage',
     interfaceName: 'MailImageBlock',
     labels: { singular: 'Image', plural: 'Images' },
     fields: [
-      ...(mediaCollection
-        ? [
-            {
-              name: 'media',
-              type: 'upload',
-              relationTo: mediaCollection,
-              admin: { description: 'PNG, JPEG or GIF; other formats do not show in every mail client.' },
-              filterOptions: { mimeType: { in: ['image/png', 'image/jpeg', 'image/gif'] } }
-            } as Field
-          ]
-        : []),
-      {
-        name: 'url',
-        type: 'text',
-        label: 'URL',
-        required: !mediaCollection,
-        admin: {
-          description: mediaCollection ? 'Used when no file is picked, e.g. {{values.screenshot}}.' : undefined
-        }
-      },
-      text('alt', { label: 'Alternative text' }),
+      ...picture(),
       { name: 'width', type: 'number', min: 16, max: 600, admin: { description: 'In pixels; empty for full width.' } }
+    ]
+  }
+
+  const hasScore = (_: unknown, block: { hasScore?: boolean } | undefined) => block?.hasScore !== false
+
+  const Hero: Block = {
+    slug: 'mailHero',
+    interfaceName: 'MailHeroBlock',
+    labels: { singular: 'Hero', plural: 'Heroes' },
+    fields: [
+      ...picture(),
+      { name: 'link', type: 'text', admin: { description: 'Where the picture leads; may be empty. Must be the first block.' } },
+      {
+        name: 'hasScore',
+        type: 'checkbox',
+        defaultValue: true,
+        label: 'Score under the picture'
+      },
+      {
+        type: 'row',
+        admin: { condition: hasScore },
+        fields: [
+          text('label', { admin: { condition: hasScore, description: 'Above the score, e.g. Score on example.com' } }),
+          text('score', { admin: { condition: hasScore, description: 'E.g. {{values.score}}' } }),
+          text('of', { label: 'Of', admin: { condition: hasScore, description: 'Beside the score, e.g. of 100' } })
+        ]
+      },
+      {
+        type: 'row',
+        admin: { condition: hasScore },
+        fields: [
+          text('site', { required: false, admin: { condition: hasScore, description: 'E.g. {{contact.site}}' } }),
+          text('note', { required: false, admin: { condition: hasScore, description: 'One short line under the site.' } })
+        ]
+      },
+      {
+        name: 'max',
+        type: 'number',
+        min: 1,
+        defaultValue: 100,
+        admin: { condition: hasScore, description: 'The highest score, for the strip under it. Empty for no strip.' }
+      }
     ]
   }
 
@@ -151,7 +199,7 @@ export const createBlocks = ({ localized, mediaCollection }: { localized: boolea
         admin: { condition: (_, block) => block?.from === 'mail' },
         fields: [
           text('title'),
-          { name: 'observed', type: 'textarea', localized, required: true },
+          { name: 'observed', type: 'textarea', localized, required: true, admin: { description: LINKS_HINT } },
           text('sourceName', { required: false, admin: { description: 'With a URL, or leave both empty.' } }),
           { name: 'sourceUrl', type: 'text', label: 'Source URL' }
         ]
@@ -193,5 +241,5 @@ export const createBlocks = ({ localized, mediaCollection }: { localized: boolea
     ]
   }
 
-  return [Heading, Text, Button, image, Columns, Stats, Findings, Divider, Footer]
+  return [Hero, Heading, Text, Button, image, Columns, Stats, Findings, Divider, Footer]
 }

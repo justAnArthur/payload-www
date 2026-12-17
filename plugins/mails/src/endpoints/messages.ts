@@ -53,7 +53,7 @@ export const messageEndpoints = (context: MailsContext): Endpoint[] => {
     },
     post('test', edit, ({ req, id, actor, body }) => sendTest(context, req.payload, { id, actor, to: body.to })),
     post('approve', send, ({ req, id, actor, body }) =>
-      approveMessage(context, req.payload, { id, actor, hash: body.hash })
+      approveMessage(context, req.payload, { id, actor, hash: body.hash, seen: body.images })
     ),
     post('send', send, ({ req, id, actor }) => sendMessage(context, req.payload, { id, actor })),
     post('reopen', send, ({ req, id }) => reopenMessage(req.payload, id)),

@@ -29,11 +29,14 @@ let showsData: boolean
 let answer: (value: object) => void
 /** The answer to every question after the first. */
 let later: object | undefined
+let review: object
+let approved: unknown
 
 beforeEach(() => {
   loaded = []
   showsData = true
   later = undefined
+  review = { status: 'draft', hash: 'h' }
   vi.stubGlobal('Image', class {
     onload?: () => void
     onerror?: () => void
@@ -47,7 +50,11 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/cms-api/mail-messages/7/review') {
-      return Response.json({ status: 'draft', hash: 'h', subject: 's', html: `<p>Hi</p><img src="${IMAGE}" alt="A chart">`, problems: [] })
+      return Response.json({ ...review, subject: 's', html: `<p>Hi</p><img src="${IMAGE}" alt="A chart">`, problems: [] })
+    }
+    if (url === '/cms-api/mail-messages/7/approve') {
+      approved = JSON.parse(init?.body as string)
+      return Response.json({ errors: [{ message: 'no' }] }, { status: 409 })
     }
     expect([url, init?.body]).toEqual(['/cms-api/mails/images', JSON.stringify({ url: IMAGE })])
     return Response.json(later ?? (await images))
@@ -77,7 +84,7 @@ it('waits for the images and says so, then shows the bytes the server got', asyn
   expect(approve().disabled).toBe(true)
   expect(container.textContent).toContain('Checking the images')
 
-  answer({ data: DATA })
+  answer({ data: DATA, hash: 'seen' })
   await settle()
   expect(approve().disabled).toBe(false)
   expect(container.textContent).not.toContain('Checking the images')
@@ -96,7 +103,7 @@ it('does not let an image be approved that the recipient cannot open', async () 
   expect(loaded).toEqual([])
 
   // the image was made public in the meantime
-  later = { data: DATA }
+  later = { data: DATA, hash: 'seen' }
   await act(async () => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === 'Check the images again')!.click())
   await settle()
   expect(approve().disabled).toBe(false)
@@ -105,8 +112,25 @@ it('does not let an image be approved that the recipient cannot open', async () 
 it('does not let an image be approved that the panel cannot show', async () => {
   showsData = false
   await open()
-  answer({ data: DATA })
+  answer({ data: DATA, hash: 'seen' })
   await settle()
   expect(approve().disabled).toBe(true)
   expect(container.textContent).toContain('cannot be shown here')
+})
+
+it('approves the images that were shown', async () => {
+  await open()
+  answer({ data: DATA, hash: 'seen' })
+  await settle()
+  await act(async () => approve().click())
+  expect(approved).toEqual({ hash: 'h', images: { [IMAGE]: 'seen' } })
+})
+
+it('says when an image of an approved mail is another one now', async () => {
+  review = { status: 'approved', images: { [IMAGE]: 'approved' } }
+  await open()
+  answer({ data: DATA, hash: 'seen' })
+  await settle()
+  expect(container.textContent).toContain('It cannot be sent yet')
+  expect(container.textContent).toContain(`The image ${IMAGE} changed since the approval.`)
 })

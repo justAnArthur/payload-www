@@ -24,13 +24,14 @@ export const brand: Brand = {
 }
 
 /** Keeps what it is given. `fail` makes the next send reject. */
-export const fakeTransport = (kinds: MailKind[] = ['transactional', 'marketing', 'cold']) => {
+export const fakeTransport = (kinds: MailKind[] = ['transactional', 'marketing', 'cold'], { inlineImages = false } = {}) => {
   const sent: OutgoingMail[] = []
   const state: { fail?: Error; delay?: number } = {}
   const transport: MailTransport = {
     name: 'fake',
     kinds,
     mailbox: null,
+    inlineImages,
     send: async (mail) => {
       if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay))
       if (state.fail) {

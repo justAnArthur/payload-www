@@ -1,13 +1,15 @@
+import { createHash } from 'node:crypto'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { type AddressInfo, createServer as createRawServer, type Server as RawServer } from 'node:net'
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { imageProblems, isPublicAddress, readImage } from '../src/send/images'
+import { isPublicAddress, loadImages, readImage } from '../src/send/images'
 import { resolveOptions } from '../src/options'
 import { type App, brand, createContact, createMail, createMessage, fakeTransport, startApp } from './app'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const HASH = createHash('sha256').update(PNG).digest('hex')
 const COOKIE = 'payload-token=signed-in'
 
 let own: Server
@@ -81,7 +83,7 @@ describe('an image is read as the recipient gets it', () => {
 
   it('without a cookie or a sign-in, also after a redirect', async () => {
     for (const path of ['/public.png', '/moved.png']) {
-      expect(await read(path)).toEqual({ data: `data:image/png;base64,${PNG.toString('base64')}` })
+      expect(await read(path)).toEqual({ type: 'image/png', bytes: PNG, hash: HASH })
     }
     for (const { headers } of asked) {
       expect(headers['user-agent']).toBeTruthy()
@@ -148,7 +150,7 @@ describe('an image is read as the recipient gets it', () => {
       socket.once('data', () => socket.end(Buffer.concat(['HTTP/1.1 200 OK\r\n', ...parts, 'stray bytes\r\n\r\n'].map((part) => Buffer.from(part)))))
     })
     const address = await listen(raw)
-    expect(await readImage(`${address}/a.png`, address)).toEqual({ data: `data:image/png;base64,${PNG.toString('base64')}` })
+    expect(await readImage(`${address}/a.png`, address)).toEqual({ type: 'image/png', bytes: PNG, hash: HASH })
     raw.close()
   })
 
@@ -167,14 +169,14 @@ describe('an image is read as the recipient gets it', () => {
       senders: { main: { brand: 'acme', from: { name: 'A', email: 'a@acme.example' }, transport: fakeTransport().transport, dailyCap: 1, coldSpacingMinutes: 1 } }
     }, {} as never)
     const many = (count: number) => Array.from({ length: count }, (_, index) => `${origin}/slow.png?${index}`)
-    expect(await imageProblems(context, many(20))).toEqual([])
+    expect((await loadImages(context, many(20))).problems).toEqual([])
     expect(asked).toHaveLength(20)
     expect(most).toBe(4)
-    expect(await imageProblems(context, [`${origin}/hangs.png`], 100)).toEqual([
+    expect((await loadImages(context, [`${origin}/hangs.png`], 100)).problems).toEqual([
       `The image ${origin}/hangs.png was not checked, because the images of the mail took too long together.`
     ])
     asked = asked.filter(({ path }) => path !== '/hangs.png')
-    expect(await imageProblems(context, many(21))).toEqual(['The mail has 21 images; at most 20 are allowed.'])
+    expect((await loadImages(context, many(21))).problems).toEqual(['The mail has 21 images; at most 20 are allowed.'])
     expect(asked).toHaveLength(20)
   })
 

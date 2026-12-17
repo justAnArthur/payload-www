@@ -84,10 +84,15 @@ complaints do not hurt your main one. For Google Workspace:
 The certificate is always checked. Credentials may only be left out for a catcher on `localhost`. Hosts of
 bulk-mail services (SES, Mailgun, SendGrid, Brevo and others) do not carry cold mail.
 
+An image with a `data:` address in the HTML given to `smtpTransport` is sent as an inline attachment, because mail
+programs do not show `data:` images.
+
 To write your own transport, return `{ name, kinds, mailbox, send }` (type `MailTransport`).
 `mailbox` names the account it sends from, e.g. server and user, and is required when `kinds` has `cold`;
 `null` says that there is none, for a mail catcher on your machine. Throw
-`RecipientRejectedError` when the address does not exist, and the contact is marked as bounced.
+`RecipientRejectedError` when the address does not exist, and the contact is marked as bounced. For the option
+`inlineImages` it also has to set `inlineImages: true` and attach the `inlineImages` of a mail, each with its
+`contentId`.
 
 ## Using it
 
@@ -111,6 +116,49 @@ To write your own transport, return `{ name, kinds, mailbox, send }` (type `Mail
 
 They work in texts, subjects and links. A missing value, an unknown name or a text that is empty in the
 contact's language blocks the mail, and the error names the place.
+
+### The hero
+
+A picture that fills the top of the card, and under it a bar with a score. It has to be the first block.
+
+| field | |
+|---|---|
+| `media` or `url` | the picture; the URL takes variables, e.g. `https://acme.example/shots/{{contact.fields.shot}}.jpg` |
+| `alt` | shown while the picture is blocked |
+| `link` | where the picture leads; may be empty. The text version leaves it out, so add a button too |
+| `hasScore` | on by default. Without it there is only the picture |
+| `label`, `score`, `of` | e.g. `Score on acme.example`, `{{values.score}}`, `of 100` |
+| `site`, `note` | may be empty; e.g. `{{contact.site}}`, `Room to grow: {{values.room}} points` |
+| `max` | 100; the score that fills the strip under it. The score then has to be a number. Empty for no strip |
+
+A mail with a score is blocked for a contact without one. Make a second mail for those, with `hasScore` off. The bar
+has the colors of the button, unless the brand sets `bar`, `barText`, `barMuted`, `barAccent` and `barTrack`.
+
+### Findings
+
+What was observed may have links, written as `[words](https://example.com)`. A finding of a message needs a source,
+because it claims something about its contact. When the text has the link already, or the claim needs none, tick
+**No source of its own** (`withoutSource`).
+
+### Images in the mail
+
+By default a mail links to its images, and many mail programs show them only after a click. With `inlineImages: true`
+they travel in the mail, the logo included.
+
+- The approval keeps a fingerprint of each image as the panel showed it. Before the send the images are fetched
+  again. When one is another one, or does not load, the message fails with the reason and needs a new approval. So
+  keep them where they are until the mail is sent.
+- An approval through the API has to name what was seen: `{ hash, images: { [url]: hash } }`, with the `hash` that
+  `POST /api/mails/images` gives for each `url`.
+- All images of a mail may have 7 MB together.
+- A mail that was approved before you changed the option goes out as it was approved.
+
+### Names of websites
+
+Gmail and Apple Mail turn `studio.example` into a blue link. The plugin makes such a name a link itself, in the color
+of its text: names with a common ending, and those the mail knows from the contact's site, the brand's website or
+another link. A name with accents is a link only when the mail knows the site without them: with the contact's site
+`cajovna.example`, "Čajovňa.example" leads there. Otherwise nothing is guessed; write the link yourself.
 
 ### Languages
 
@@ -161,7 +209,9 @@ await optOut(payload, token) // the same answer, and takes the contact off
 |---|---|
 | Transactional | opted in, or customer |
 | Marketing | opted in |
-| Cold | one that `countries` lists for the contact's country |
+| Cold | one that `countries` lists for the contact's country: `optedIn`, `customer`, `published` or `referred` |
+
+`referred` is for a contact that somebody who knows them recommended; the source has to name who.
 
 - Cold mail to DE, AT and CZ is blocked by default, as is any country without a rule and any contact
   without a country. The rules are yours to set; this package is not legal advice.
@@ -194,6 +244,10 @@ schedule: { cron: '*/10 * * * *', queue: 'mails' }
 The host has to run the queue: `jobs.autoRun` on a server that stays up, or a cron that calls Payload's
 `/api/payload-jobs/run` on serverless.
 
+### Company number and other details
+
+`postalAddress` takes any text, so add them there: `'1 Example Street, 811 01 Bratislava, company no. 12 345 678'`.
+
 ## Options
 
 | option | default | |
@@ -206,6 +260,7 @@ The host has to run the queue: `jobs.autoRun` on a server that stays up, or a cr
 | `languages` | the config's `localization` | see [Languages](#languages) |
 | `labels` | en, sk, cs, de, uk | the opt-out and source texts of other languages |
 | `mediaCollection` | | lets image blocks pick a file; it must be publicly readable |
+| `inlineImages` | `false` | see [Images in the mail](#images-in-the-mail) |
 | `optOut` | the plugin's page | see [Your own opt-out page](#your-own-opt-out-page) |
 | `testRecipients` | | addresses a test may go to, besides the user's own; never a contact or a suppressed address |
 | `access` | users who can open the admin | `read`, `edit` and `send`, each `({ req }) => boolean` |

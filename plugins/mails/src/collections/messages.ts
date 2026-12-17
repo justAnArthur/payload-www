@@ -2,17 +2,20 @@ import type { CollectionConfig, Field } from 'payload'
 import { APIError } from 'payload'
 
 import { pluginOnly } from '../access'
+import { LINKS_HINT } from '../blocks'
 import { CONTACTS, MAILS, MESSAGES, PACKAGE_NAME } from '../constants'
 import { messageEndpoints } from '../endpoints/messages'
 import { idOf } from '../ids'
 import type { MailsContext } from '../options'
+import type { FindingRow } from '../types'
 import { keyValues } from './keyValues'
 
 /** What an approval is about. Once approved, none of it may change. */
 const CONTENT = ['mail', 'contact', 'sender', 'values', 'findings', 'followUp', 'sendAfter'] as const
 
 const comparable = (value: unknown): unknown => {
-  if (value === null || value === undefined || value === '') return undefined
+  // an unticked box is the same as one that was not there yet
+  if (value === null || value === undefined || value === '' || value === false) return undefined
   if (value instanceof Date) return value.toISOString()
   if (Array.isArray(value)) return value.length > 0 ? value.map(comparable) : undefined
   if (typeof value !== 'object') return value
@@ -35,8 +38,11 @@ const isSame = (field: string, a: unknown, b: unknown) => {
 /** What only the plugin writes, in `send/`. */
 const STATE = [
   'status', 'error', 'followUpOf', 'approvedAt', 'approvedBy', 'approvedHash', 'sentAt', 'repliedAt', 'kind', 'brand',
-  'language', 'to', 'subject', 'providerId', 'html', 'text'
+  'language', 'to', 'subject', 'providerId', 'html', 'text', 'images'
 ] as const
+
+/** Also on the fields, not only on their row: the database then lets them be empty. */
+const needsSource = (_: unknown, finding: FindingRow | undefined) => !finding?.withoutSource
 
 const written = (field: Field): Field =>
   ({ ...field, access: pluginOnly, admin: { readOnly: true, ...field.admin } }) as Field
@@ -89,12 +95,19 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
         admin: { description: 'For the block "Numbered findings".' },
         fields: [
           { name: 'title', type: 'text', required: true },
-          { name: 'observed', type: 'textarea', required: true, label: 'What was observed' },
+          { name: 'observed', type: 'textarea', required: true, label: 'What was observed', admin: { description: LINKS_HINT } },
+          {
+            name: 'withoutSource',
+            type: 'checkbox',
+            defaultValue: false,
+            label: 'No source of its own: the text has the link, or needs none'
+          },
           {
             type: 'row',
+            admin: { condition: needsSource },
             fields: [
-              { name: 'sourceName', type: 'text', required: true },
-              { name: 'sourceUrl', type: 'text', required: true, label: 'Source URL' }
+              { name: 'sourceName', type: 'text', required: true, admin: { condition: needsSource } },
+              { name: 'sourceUrl', type: 'text', required: true, label: 'Source URL', admin: { condition: needsSource } }
             ]
           }
         ]
@@ -145,7 +158,9 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
         written({ name, type: 'text', admin: { hidden: true } })
       ),
       written({ name: 'html', type: 'textarea', admin: { hidden: true } }),
-      written({ name: 'text', type: 'textarea', admin: { hidden: true } })
+      written({ name: 'text', type: 'textarea', admin: { hidden: true } }),
+      // a fingerprint by address, when the images travel in the mail
+      written({ name: 'images', type: 'json', admin: { hidden: true } })
     ],
     hooks: {
       beforeChange: [

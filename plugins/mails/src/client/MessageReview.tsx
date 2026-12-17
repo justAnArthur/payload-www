@@ -54,7 +54,14 @@ export const MessageReview = () => {
   if (error) return <p role="alert">{error}</p>
   if (!review) return <p>Loading the mail…</p>
 
-  const problems = [...review.problems, ...images.problems]
+  // of an approved mail that takes its images with it; after the send they do not matter any more
+  const changed = review.status === 'approved'
+    ? Object.entries(review.images ?? {})
+        .filter(([src, hash]) => images.hashes[src] !== undefined && images.hashes[src] !== hash)
+        .map(([src]) => `The image ${src} changed since the approval.`)
+    : []
+  const problems = [...review.problems, ...images.problems, ...changed]
+  const blocked = review.status === 'draft' || review.problems.length > 0 || (review.status === 'approved' && review.images)
   // an approval is for what was seen, the images included
   const approvable = Boolean(review.hash) && images.checked && images.problems.length === 0
 
@@ -66,7 +73,7 @@ export const MessageReview = () => {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(name === 'approve' ? { hash: review.hash } : {})
+        body: JSON.stringify(name === 'approve' ? { hash: review.hash, images: images.hashes } : {})
       })
       if (!response.ok) throw new Error(await readError(response))
       toast.success(done)
@@ -89,7 +96,7 @@ export const MessageReview = () => {
 
       {problems.length > 0 && (
         <div style={{ ...box, background: 'var(--theme-warning-50)' }}>
-          <strong>{review.status !== 'draft' && review.problems.length === 0 ? 'This does not show any more:' : 'It cannot be sent yet:'}</strong>
+          <strong>{blocked ? 'It cannot be sent yet:' : 'This does not show any more:'}</strong>
           <ul style={{ margin: '8px 0 0' }}>
             {problems.map((problem) => <li key={problem}>{problem}</li>)}
           </ul>

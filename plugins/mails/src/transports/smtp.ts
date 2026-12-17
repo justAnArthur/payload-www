@@ -62,7 +62,8 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
     name: `smtp ${server}`,
     kinds,
     mailbox: auth ? mailboxOf(server, auth.user) : null,
-    send: async ({ kind, from, to, replyTo, subject, html, text, headers }) => {
+    inlineImages: true,
+    send: async ({ kind, from, to, replyTo, subject, html, text, headers, inlineImages = [] }) => {
       if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
 
       try {
@@ -72,6 +73,9 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
           replyTo,
           subject,
           html,
+          // mail programs drop `data:` images, so each one travels as an inline attachment
+          attachDataUrls: true,
+          attachments: inlineImages.map(({ contentId, ...image }) => ({ ...image, cid: contentId, contentDisposition: 'inline' })),
           text,
           headers
         })

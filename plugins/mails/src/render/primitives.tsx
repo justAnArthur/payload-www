@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 import type { Brand, BrandColors } from '../types'
 
-const DEFAULT_COLORS: BrandColors = {
+const DEFAULT_COLORS: Omit<BrandColors, 'bar' | 'barText' | 'barMuted' | 'barAccent' | 'barTrack'> = {
   background: '#f4f4f5',
   card: '#ffffff',
   border: '#e4e4e7',
@@ -17,11 +17,16 @@ const DEFAULT_FONT = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
 export type Theme = { colors: BrandColors; heading: string; body: string }
 
-export const createTheme = ({ colors, fonts }: Brand): Theme => ({
-  colors: { ...DEFAULT_COLORS, ...colors },
-  heading: fonts?.heading ?? fonts?.body ?? DEFAULT_FONT,
-  body: fonts?.body ?? DEFAULT_FONT
-})
+export const createTheme = ({ colors: own, fonts }: Brand): Theme => {
+  const colors = { ...DEFAULT_COLORS, ...own }
+  const barText = own?.barText ?? colors.buttonText
+  return {
+    // the score bar looks like the button, unless the brand says otherwise
+    colors: { bar: colors.button, barMuted: barText, barAccent: barText, barTrack: colors.muted, ...colors, barText },
+    heading: fonts?.heading ?? fonts?.body ?? DEFAULT_FONT,
+    body: fonts?.body ?? DEFAULT_FONT
+  }
+}
 
 /** Outlook on Windows lays out with Word, which only understands tables. */
 export const Table = ({ children, style, width = '100%' }: {
@@ -34,10 +39,13 @@ export const Table = ({ children, style, width = '100%' }: {
   </table>
 )
 
+const GAP = 4
+/** Width of one of `count` cells, in percent. */
+export const cellWidth = (count: number) => Math.floor((100 - GAP * (count - 1)) / count)
+
 /** Cells side by side that stack on a phone. */
 export const Panels = ({ cells, style }: { cells: ReactNode[]; style?: CSSProperties }) => {
-  const gap = 4
-  const width = `${Math.floor((100 - gap * (cells.length - 1)) / cells.length)}%`
+  const width = `${cellWidth(cells.length)}%`
 
   return (
     <Table style={{ marginTop: 24 }}>
@@ -45,7 +53,7 @@ export const Panels = ({ cells, style }: { cells: ReactNode[]; style?: CSSProper
         {cells.flatMap((cell, index) => [
           ...(index > 0
             ? [
-                <td key={`gap-${index}`} className="m-gap" width={`${gap}%`} style={{ width: `${gap}%`, fontSize: 0 }}>
+                <td key={`gap-${index}`} className="m-gap" width={`${GAP}%`} style={{ width: `${GAP}%`, fontSize: 0 }}>
                   &nbsp;
                 </td>
               ]

@@ -79,7 +79,14 @@ server fetches each image signed out, the panel shows those bytes as `data:`, an
 same check itself. The server connects only to public addresses, checked on the very connection, and to its own
 origin, so a mail cannot be used to look into its network. The check runs before
 the sender's lock is taken, so a slow image does not hold up other mails. An image can still change after the
-approval. The stylesheet with a brand's web fonts is the one thing the browser loads itself; it comes from the
+approval, unless it travels in the mail.
+
+With `inlineImages` the message keeps a SHA-256 of each image, not the bytes: up to 7 MB per message would not belong
+in the database. The panel sends back the hashes of what it showed, the approval compares them with what it fetches,
+and the send compares again. The frozen HTML keeps the addresses; only the copy that goes out points at the
+attachments. A message without hashes was approved with links and is sent with links, whatever the option says now.
+
+The stylesheet with a brand's web fonts is the one thing the browser loads itself; it comes from the
 config, not from a mail.
 
 ## Opt-out
@@ -100,6 +107,14 @@ keeps on the server.
 React elements to HTML and text with `@react-email/render`. `@react-email/components` is deprecated on
 npm, and its successor `react-email` 6 installs a dev server, esbuild and Tailwind, so the few
 table-based elements needed are in `src/render/primitives.tsx`.
+
+Gmail and Apple Mail link names of websites by themselves, which is unreadable on a dark bar, and they leave links
+alone. So `siteNames.ts` links them first. Its pattern takes whole names in any alphabet: one for plain letters would
+find `a.example` in "Čajovňa.example", the site of somebody else. An accent is dropped only when the mail already knows the
+resulting site.
+
+Outlook on Windows lays mails out with Word. What it needs is in conditional comments (`mailApps.tsx`), put in after
+React, which writes no comments.
 
 ## Not in this version
 

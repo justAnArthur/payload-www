@@ -48,6 +48,14 @@ describe('rules', () => {
     expect(check(contact({ basis: 'customer' }))).toHaveLength(1)
   })
 
+  it('lets a recommended contact through only for cold mail, where the country lists it', () => {
+    const referred = contact({ basis: 'referred' })
+    expect(check(referred)).toEqual(['Cold mail to SK is blocked for the basis "referred".'])
+    expect(check({ ...referred, countries: { SK: { cold: ['referred'] } } })).toEqual([])
+    for (const kind of ['transactional', 'marketing'] as const) expect(check({ kind, ...referred })).toHaveLength(1)
+    expect(Object.values(DEFAULT_COUNTRIES).flatMap(({ cold }) => cold)).toEqual([])
+  })
+
   it.each(['transactional', 'marketing', 'cold'] as const)('never sends %s mail to opted-out or bounced contacts', (kind) => {
     expect(check({ kind, ...contact({ status: 'optedOut', basis: 'optedIn' }) })).toContain('The contact has opted out.')
     expect(check({ kind, ...contact({ status: 'bounced', basis: 'optedIn' }) })).toContain('The address of the contact bounced.')
