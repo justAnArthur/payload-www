@@ -6,6 +6,9 @@
 
 /** A letter with its accents, which can be characters of their own (as macOS writes them), a digit or a hyphen. */
 const CHARACTER = '[\\p{L}\\p{M}\\p{N}-]'
+const LABEL = `[\\p{L}\\p{N}]${CHARACTER}*`
+/** A space that can be seen: `\s` has U+FEFF too, which copied text may bring into a name. */
+const SPACE = '[^\\S\\uFEFF]'
 
 /**
  * A whole name, from one space to the next but for the punctuation around it. Whatever else touches it may be a part of
@@ -13,8 +16,8 @@ const CHARACTER = '[\\p{L}\\p{M}\\p{N}-]'
  */
 // an escaped quote counts as several, see `linkRun`
 const NAME = new RegExp(
-  `(?<=(?:^|\\s)[\\p{Ps}\\p{Pi}"']{0,12})(?:${CHARACTER}+\\.)+${CHARACTER}{2,}`
-  + '(?=[\\p{Pe}\\p{Pf}\\p{Pi}"\'.,;:!?…]{0,12}(?:\\s|$))',
+  `(?<=(?:^|${SPACE})[\\p{Ps}\\p{Pi}"']{0,12})(?:${LABEL}\\.)+${CHARACTER}{2,}`
+  + '(?=[\\p{Pe}\\p{Pf}\\p{Pi}"\'.,;:!?…]{0,12}' + `(?:${SPACE}|$))`,
   'gu'
 )
 

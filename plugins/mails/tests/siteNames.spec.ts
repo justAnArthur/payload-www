@@ -50,6 +50,8 @@ describe('no link is made', () => {
     ['of what follows another character', 'Levi&#x27;s.com Levi’s.com H&amp;M.com paral·lel.com i❤ny.com foo+bar.com foo~bar.com a_b.com'],
     ['in an address that is written out', 'https://acme.example/?site=studio.sk and https://acme.example/my%20shop.com'],
     ['of a name that goes on after an invisible character', 'On acme.com.\u200bbr and acme.com\u200b.br we'],
+    ['of a name that is cut by a byte order mark', 'my\ufeffshop.com and acme.com\ufeff.br'],
+    ['of a name behind a hyphen', '-acme.com and --a.com'],
     ['of a name that is partly bold', 'my<strong>shop.com</strong> and <strong>kavi</strong>aren.sk and <strong>acme.com</strong>.br'],
     ['of the end of a name in two texts', 'my<!-- -->shop.com'],
     ['of a number or a date', 'From 3.1.2027, 1.5 or 10.30']
