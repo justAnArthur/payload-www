@@ -119,9 +119,9 @@ describe('with a message', () => {
 
   it('shows an approved message as it was approved', async () => {
     const { mail, message } = await setUp()
-    await writeState(app.payload, message.id, { status: 'approved', html: '<p>As approved</p>', text: 'x' })
+    await writeState(app.payload, message.id, { status: 'approved', html: '<p>As approved</p>', text: 'x', images: { 'https://acme.example/a.png': 'h' } })
     const { json } = await preview({ data: design('Changed since'), id: mail.id, message: message.id })
-    expect(json).toMatchObject({ html: '<p>As approved</p>', problems: [], note: expect.stringContaining('This message is approved') })
+    expect(json).toMatchObject({ html: '<p>As approved</p>', problems: [], images: { 'https://acme.example/a.png': 'h' }, note: expect.stringContaining('This message is approved.') })
   })
 
   it.each([{ id: { not_equals: 0 } }, { id: [2] }, { message: { not_equals: 0 } }])('refuses an id that is none: %o', async (body) => {

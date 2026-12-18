@@ -110,8 +110,8 @@ export const MailPreview = () => {
       } catch (reason) {
         if (controller.signal.aborted) return
         setError(reason instanceof Error ? reason.message : String(reason))
-        // not the mail of another message, next to the error of this one
-        setResult(undefined)
+        // not the mail of another message next to the error of this one; the samples may stay
+        if (message) setResult(undefined)
       }
     }
     const timer = setTimeout(() => void load(), 250)
@@ -119,9 +119,13 @@ export const MailPreview = () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [url, body])
+  }, [url, body, message])
 
-  const problems = elsewhere ? [] : [...(result?.problems ?? []), ...images.problems]
+  // the images of an approved message, when they are other ones than at the approval
+  const changed = Object.entries(result?.images ?? {})
+    .filter(([src, hash]) => images.hashes[src] !== undefined && images.hashes[src] !== hash)
+    .map(([src]) => `The image ${src} changed since the approval.`)
+  const problems = elsewhere ? [] : [...(result?.problems ?? []), ...images.problems, ...changed]
 
   const retry = images.problems.length > 0 && (
     <Button buttonStyle="secondary" margin={false} onClick={images.retry} size="small">

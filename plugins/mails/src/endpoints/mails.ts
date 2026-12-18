@@ -9,12 +9,26 @@ import { type MailDesign, renderMail } from '../render/renderMail'
 import { brandsOf } from '../rules'
 import { describeImage, readImage, toDataUrl } from '../send/images'
 import { checkRules, createMediaUrl, loadParties, type MailDoc, type MessageDoc, optOutLinks, renderMessage } from '../send/prepare'
+import type { ImageHashes } from '../send/inline'
 import type { DocID, FindingRow } from '../types'
 
 type Design = MailDesign & { brand?: string; language?: string }
 
 /** What the preview shows; `note` says what it is, when that is not the form as it stands. */
-export type Preview = { html?: string; problems: string[]; open: string[]; note?: string; textIn?: string[] }
+export type Preview = {
+  html?: string
+  problems: string[]
+  open: string[]
+  note?: string
+  textIn?: string[]
+  /** Of an approved message whose images travel in the mail: their fingerprints at the approval. */
+  images?: ImageHashes
+}
+
+const STATES: Record<string, string> = {
+  approved: 'approved', sending: 'being sent', sent: 'sent', failed: 'failed and needs a new approval',
+  cancelled: 'cancelled, and needs a new approval when it is reopened'
+}
 
 const SAMPLE_CONTACT: Record<string, string> = {
   name: 'Jana Example', email: 'jana@studio.example', company: 'Studio Example', site: 'studio.example', country: 'SK',
@@ -85,7 +99,8 @@ const previewOfMessage = async (
       html: message.html,
       problems: [],
       open: [],
-      note: `This message is ${message.status}, so this is the mail as it was approved. Changes here do not reach it.`
+      images: message.images ?? undefined,
+      note: `This message is ${STATES[message.status] ?? message.status}. This is the mail as it was approved, and changes here do not reach it.`
     }
   }
 

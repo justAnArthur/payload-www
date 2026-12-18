@@ -9,6 +9,7 @@ let docId: number | undefined
 let listed: string[]
 let rendered: { id?: number; message?: string }[]
 let textIn: string[] | undefined
+let approved: Record<string, string> | undefined
 
 vi.mock('@payloadcms/ui', () => ({
   Button: ({ children, onClick }: { children: string; onClick?: () => void }) => <button type="button" onClick={onClick}>{children}</button>,
@@ -36,6 +37,7 @@ beforeEach(() => {
   listed = []
   rendered = []
   textIn = undefined
+  approved = undefined
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     disconnect() {}
@@ -56,7 +58,7 @@ beforeEach(() => {
       rendered.push(request)
       const { subject, image } = request.data
       const images = image.split(' ').filter(Boolean).map((src: string) => `<img src="${src}" alt="x">`).join('')
-      return Response.json({ html: `<p>${subject}</p>${images}`, problems: ['a problem'], open: [], textIn, note: request.message && 'a note' })
+      return Response.json({ html: `<p>${subject}</p>${images}`, problems: ['a problem'], open: [], textIn, note: request.message && 'a note', images: request.message && approved })
     }
     return Response.json(await new Promise<object>((answer) => asked.push({ url: JSON.parse(body).url, signal, answer })))
   }))
@@ -205,4 +207,20 @@ it('has no picker while the mail is new', async () => {
   await type('Hi', '')
   expect(container.querySelector('select')).toBeNull()
   expect(listed).toEqual([])
+})
+
+it('says when an image of an approved message is another one now', async () => {
+  docId = 7
+  approved = { 'https://images.example/a.png': 'then' }
+  await type('Hi', 'https://images.example/a.png')
+  const select = container.querySelector('select')!
+  await act(async () => {
+    select.value = '3'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  // the images are asked for after a pause
+  await pass(1000)
+  asked.at(-1)!.answer({ data: DATA, hash: 'now' })
+  await pass(10)
+  expect(container.textContent).toContain('The image https://images.example/a.png changed since the approval.')
 })

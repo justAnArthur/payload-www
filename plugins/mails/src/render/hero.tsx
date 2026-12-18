@@ -118,7 +118,7 @@ export const renderHero = (block: HeroBlock, args: Args): ReactNode => {
                     }}
                   >
                     {score}
-                    <span style={{ fontSize: 15, fontWeight: 400, letterSpacing: 0, color: colors.barMuted }}>&nbsp; {of}</span>
+                    <span style={{ fontSize: 15, fontWeight: 400, letterSpacing: 0, color: colors.barMuted, whiteSpace: 'normal' }}>&nbsp; {of}</span>
                   </div>
                 </td>
                 {(site || note) && (

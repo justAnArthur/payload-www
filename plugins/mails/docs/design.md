@@ -74,7 +74,7 @@ The preview of a design fills what each message brings with samples, so that it 
 the name of each value, a drawn picture that nobody fetches, a score, and findings shaped like those of the mail's
 latest message. Picked, a draft fills it instead, through the same `renderMessage` as its review, with the form's
 texts when they are in the contact's language and the saved ones otherwise. An approved message shows what was
-approved, as its review does. It is read with the access of the person
+approved, as its review does, and says when one of its images is another one now. It is read with the access of the person
 who looks, so only those who may read messages can pick one.
 
 The preview is written into a frame with `srcdoc`. A preview page under the API route would need the host to let

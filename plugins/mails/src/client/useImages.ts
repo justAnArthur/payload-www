@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { IMAGES_AT_ONCE, MAX_IMAGES } from '../constants'
+import { SAMPLE_PICTURE } from '../render/samplePicture'
 import { readError } from './readError'
 
 type Answer = { data: string; hash: string } | { problem: string }
-
-import { SAMPLE_PICTURE } from '../render/samplePicture'
 
 const IMAGES = 'img[src]'
 
