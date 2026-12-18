@@ -2,6 +2,9 @@ import { createTransport } from 'nodemailer'
 
 import { PACKAGE_NAME } from '../constants'
 import { RecipientRejectedError } from '../errors'
+
+/** The contact did not get the mail, for now or for another reason than a missing mailbox, but its copies did. */
+class CopiesOnlyError extends Error {}
 import type { MailKind, MailTransport } from '../types'
 
 /**
@@ -28,7 +31,14 @@ export type SmtpOptions = {
 const mailboxOf = (server: string, user: string) =>
   `${server} as ${user.trim().toLowerCase()}`.replaceAll('googlemail.com', 'gmail.com')
 
-type SmtpError = Error & { responseCode?: number; response?: string }
+type SmtpError = Error & { responseCode?: number; response?: string; recipient?: string }
+
+/**
+ * Whether the server says that the mailbox or its domain does not exist. 5.1.7 and 5.1.8 are about the sender, and
+ * other codes refuse this one mail, or for now.
+ */
+const isGone = ({ responseCode, response = '' }: SmtpError) =>
+  Boolean(responseCode && responseCode >= 500 && /\b5\.1\.(?:1|2|3|6|10)\b/.test(response))
 
 /**
  * Sends through a mailbox's own SMTP server. The connection is always encrypted (TLS from the start on
@@ -63,11 +73,12 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
     kinds,
     mailbox: auth ? mailboxOf(server, auth.user) : null,
     inlineImages: true,
+    copies: true,
     send: async ({ kind, from, to, replyTo, cc, bcc, subject, html, text, headers, inlineImages = [] }) => {
       if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
 
       try {
-        const { messageId, rejected } = await transporter.sendMail({
+        const { messageId, rejected, rejectedErrors = [] } = await transporter.sendMail({
           from: { name: from.name, address: from.email },
           to,
           replyTo,
@@ -85,17 +96,14 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
         const refused = rejected.map((address) => address.toLowerCase())
         // the server took the copies but not the contact: they got it, the contact did not
         if (refused.includes(to.toLowerCase())) {
-          throw new RecipientRejectedError(`The server refused ${to}. The copies went out.`)
+          const why = (rejectedErrors as SmtpError[]).find(({ recipient }) => recipient?.toLowerCase() === to.toLowerCase())
+          const reason = `The server refused ${to}${why?.response ? ` (${why.response})` : ''}. The copies went out.`
+          throw why && isGone(why) ? new RecipientRejectedError(reason, { cause: why }) : new CopiesOnlyError(reason, { cause: why })
         }
         return { id: messageId, refused }
       } catch (error) {
-        if (error instanceof RecipientRejectedError) throw error
-        const { responseCode, response = '' } = error as SmtpError
-        // these say that the mailbox or its domain does not exist; 5.1.7 and 5.1.8 are about the sender,
-        // and other codes refuse this one mail
-        if (responseCode && responseCode >= 500 && /\b5\.1\.(?:1|2|3|6|10)\b/.test(response)) {
-          throw new RecipientRejectedError(response, { cause: error })
-        }
+        if (error instanceof RecipientRejectedError || error instanceof CopiesOnlyError) throw error
+        if (isGone(error as SmtpError)) throw new RecipientRejectedError((error as SmtpError).response ?? '', { cause: error })
         throw error
       }
     }

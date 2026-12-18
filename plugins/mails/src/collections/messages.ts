@@ -3,7 +3,7 @@ import { APIError } from 'payload'
 
 import { pluginOnly } from '../access'
 import { LINKS_HINT } from '../blocks'
-import { CONTACTS, MAILS, MESSAGES, PACKAGE_NAME } from '../constants'
+import { CONTACTS, MAX_COPIES, MAILS, MESSAGES, PACKAGE_NAME } from '../constants'
 import { messageEndpoints } from '../endpoints/messages'
 import { idOf } from '../ids'
 import type { MailsContext } from '../options'
@@ -92,10 +92,12 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
         name: 'cc',
         type: 'array',
         label: 'Copy to',
-        maxRows: 5,
+        maxRows: MAX_COPIES,
         labels: { singular: 'Address', plural: 'Addresses' },
         admin: { description: 'Shown to the contact. Copy only people who agreed to it; the opt-out link stays the contact\'s.' },
+        // instead of Payload's own check of the array, so the number is checked here
         validate: (rows: unknown) => {
+          if (Array.isArray(rows) && rows.length > MAX_COPIES) return `At most ${MAX_COPIES} addresses.`
           const emails = ((rows ?? []) as { email?: string }[]).map(({ email }) => email?.trim().toLowerCase())
           const twice = emails.find((email, index) => email && emails.indexOf(email) !== index)
           return twice ? `${twice} is there twice.` : true

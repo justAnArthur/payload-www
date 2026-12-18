@@ -92,6 +92,7 @@ export const reviewMessage = async (
       replyTo: sender?.replyTo,
       to: to ?? undefined,
       cc: copiesOf(message),
+      // what the config says now; the send stops when it is not what was approved
       bcc: sender?.bcc,
       subject: subject ?? undefined,
       html,
@@ -351,9 +352,12 @@ const sendLocked = async (
   const cc = copiesOf(message)
   problems.push(...(await copyProblems(context, payload, { cc, bcc: sender.bcc ?? [], to })))
   if (message.approvedHash !== hashContent({ kind, sender, to, cc, subject, html, text })) {
-    problems.push('The sender or its blind copies changed in the config since the approval.')
+    problems.push('The sender, its blind copies or the copies changed since the approval.')
   }
   if (images) problems.push(...images.problems)
+  if ((cc.length > 0 || sender.bcc?.length) && !sender.transport.copies) {
+    problems.push(`The transport "${sender.transport.name}" does not send copies.`)
+  }
   if (images && !sender.transport.inlineImages) problems.push(`The transport "${sender.transport.name}" does not send images in a mail.`)
   if (problems.length > 0) return block(problems)
 
@@ -370,8 +374,8 @@ const sendLocked = async (
     subject,
     ...(images ? putInline(html, images.images) : { html }),
     text,
-    // a mail program of a copy would show a button that takes the contact off with one click
-    headers: { ...(cc.length === 0 && optOutHeaders(kind, links.oneClick)), ...(await threadHeaders(payload, message)) },
+    // a mail program of a copy, blind or not, would show a button that takes the contact off with one click
+    headers: { ...(cc.length === 0 && !sender.bcc?.length && optOutHeaders(kind, links.oneClick)), ...(await threadHeaders(payload, message)) },
     idempotencyKey: `${MESSAGES}-${id}-${message.updatedAt}`
   }
 

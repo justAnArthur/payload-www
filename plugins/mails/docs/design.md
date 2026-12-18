@@ -95,7 +95,7 @@ A copy is part of what is approved: `cc` is content of the message, and the hash
 hash is the one of the version before when there are no copies, so earlier approvals still count. One mail goes to
 the contact and its copies, so it cannot carry an opt-out link of each; the link stays the contact's. The
 `List-Unsubscribe` headers would let the mail program of a copy take the contact off without a question, so a mail
-with a copy has none, and the link in the text leads to the page that asks.
+with any copy, blind ones included, has none, and the link in the text leads to the page that asks.
 
 ## Opt-out
 

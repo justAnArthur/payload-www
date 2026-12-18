@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { NotFound } from 'payload'
 
-import { CONTACTS, LOG, MAILS, MESSAGES } from '../constants'
+import { CONTACTS, LOG, MAILS, MAX_COPIES, MESSAGES } from '../constants'
 import type { MailsContext } from '../options'
 import { identityProblems, type RenderedMail, renderMail, type MailDesign } from '../render/renderMail'
 import { ruleProblems } from '../rules'
@@ -92,6 +92,8 @@ export const copyProblems = async (
   { cc, bcc, to }: { cc: string[]; bcc: readonly string[]; to: string }
 ): Promise<string[]> => {
   const problems: string[] = []
+  // also here: a message may come from before the check, or from the database directly
+  if (cc.length > MAX_COPIES) problems.push(`The message has ${cc.length} copies; at most ${MAX_COPIES} are allowed.`)
   if (cc.includes(to)) problems.push(`The copy goes to ${to}, the contact itself.`)
   for (const [kind, emails] of [['copy', cc], ['blind copy', bcc]] as const) {
     for (const email of emails) {
@@ -214,6 +216,7 @@ export const renderMessage = async (
     sender: sender.from,
     optOutUrl: link,
     mediaUrl: createMediaUrl(context, payload),
+    // only a copy that the contact sees needs the words; a blind one is the sender's own
     copied: copiesOf(message).length > 0
   })
 
@@ -223,9 +226,11 @@ export const renderMessage = async (
     ? [`The follow-up mail is in "${followUp.language}", but the language of the contact is "${contact.language}".`]
     : []
 
+  const copied = copiesOf(message).length > 0 || Boolean(sender.bcc?.length)
+  const unsent = copied && !sender.transport.copies ? [`The transport "${sender.transport.name}" does not send copies.`] : []
   return {
     ...rendered,
-    problems: [...rendered.problems, ...followUpProblems, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],
+    problems: [...rendered.problems, ...followUpProblems, ...unsent, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],
     kind,
     brandKey: mail.brand,
     language: contact.language,

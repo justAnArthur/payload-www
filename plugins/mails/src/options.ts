@@ -115,6 +115,9 @@ const checkSender = (key: string, sender: Sender, brands: Record<string, Brand>)
   if (/[\r\n]/.test(sender.from.name)) fail(`\`senders.${key}.from.name\` has a line break.`)
   if (sender.bcc !== undefined) {
     if (!Array.isArray(sender.bcc)) fail(`\`senders.${key}.bcc\` has to be a list of addresses.`)
+    if (sender.bcc.length > 0 && !sender.transport.copies) {
+      fail(`\`senders.${key}.bcc\` is set, but its transport does not say that it sends copies.`)
+    }
     const wrong = sender.bcc.find((email) => !EMAIL.test(email ?? ''))
     if (wrong !== undefined) fail(`\`senders.${key}.bcc\` has "${wrong}", which is not an address.`)
   }

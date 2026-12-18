@@ -19,8 +19,12 @@ const catcher = new SMTPServer({
   authOptional: true,
   disabledCommands: ['STARTTLS'],
   logger: false,
-  onRcptTo: ({ address }, _, done) =>
-    address.startsWith('gone') ? done(Object.assign(new Error('5.1.1 no such user'), { responseCode: 550 })) : done(),
+  onRcptTo: ({ address }, _, done) => {
+    if (address.startsWith('gone')) return done(Object.assign(new Error('5.1.1 no such user'), { responseCode: 550 }))
+    if (address.startsWith('full')) return done(Object.assign(new Error('5.2.2 mailbox full'), { responseCode: 552 }))
+    if (address.startsWith('later')) return done(Object.assign(new Error('4.7.1 try again later'), { responseCode: 450 }))
+    return done()
+  },
   onData: (stream, session, done) => {
     const chunks: Buffer[] = []
     stream.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -91,19 +95,54 @@ describe('copies', () => {
     expect(mail.headers).not.toContain(ME)
     // a button in the mail program of the copy would take the contact off
     expect(mail.headers).not.toMatch(/^List-Unsubscribe/im)
+    expect(mail.headers).toMatch(/^Cc: /m)
     expect(mail.text).toContain('The link is for the recipient, not for those in copy.')
 
     const { totalDocs } = await app.payload.count({ collection: 'mail-log', where: { message: { equals: message.id } } })
     expect(totalDocs).toBe(1)
   })
 
-  it('keep the opt-out headers and leave out the note when nobody is in copy', async () => {
+  it('take the one-click opt-out away also when the only copy is blind, and say nothing of it', async () => {
     const message = await draft([])
     await approve(message.id)
     await send(message.id)
-    expect(received[0].headers).toMatch(/^List-Unsubscribe:/m)
+    expect(received[0].headers).not.toMatch(/^List-Unsubscribe/im)
     expect(received[0].text).not.toContain('those in copy')
     expect(received[0].rcpt).toHaveLength(2)
+  })
+
+  it('keep the opt-out headers when there is none', async () => {
+    const { main } = options.senders
+    const none = { senders: { main: { ...main, bcc: undefined } } }
+    const message = await draft([])
+    await approve(message.id, none)
+    await send(message.id, none)
+    expect(received[0].headers).toMatch(/^List-Unsubscribe:/m)
+    expect(received[0].rcpt).toHaveLength(1)
+  })
+
+  it('at most five', async () => {
+    const many = Array.from({ length: 6 }, (_, index) => `copy${index}@partner.example`)
+    await expect(draft(many)).rejects.toMatchObject({ data: { errors: [{ message: 'At most 5 addresses.' }] } })
+  })
+
+  it('in another order in the config, the approval still counts', async () => {
+    const { main } = options.senders
+    const two = (bcc: string[]) => ({ senders: { main: { ...main, bcc } } })
+    const message = await draft()
+    await approve(message.id, two([ME, 'Other@acme.example']))
+    await send(message.id, two(['other@acme.example', ME]))
+    expect(received).toHaveLength(1)
+  })
+
+  it('stop the mail when the transport does not send them', async () => {
+    const { main } = options.senders
+    const without = { senders: { main: { ...main, transport: { ...main.transport, copies: false } } } }
+    const message = await draft()
+    await approve(message.id)
+    expect((await reviewMessage(context(without), app.payload, message.id, now)).problems).toBeDefined()
+    await expect(send(message.id, without)).rejects.toThrow('does not send copies')
+    expect(received).toHaveLength(0)
   })
 
   it('cannot change once approved, and a new blind copy in the config stops the send', async () => {
@@ -112,7 +151,7 @@ describe('copies', () => {
     await expect(app.payload.update({ collection: 'mail-messages', id: message.id, data: { cc: [{ email: 'other@partner.example' }] } }))
       .rejects.toThrow('cc cannot change')
     const { main } = options.senders
-    await expect(send(message.id, { senders: { main: { ...main, bcc: ['other@acme.example'] } } })).rejects.toThrow('blind copies changed')
+    await expect(send(message.id, { senders: { main: { ...main, bcc: ['other@acme.example'] } } })).rejects.toThrow('changed since the approval')
     expect(received).toHaveLength(0)
   })
 
@@ -172,9 +211,19 @@ describe('copies', () => {
     const refused = await createMessage(app.payload, { mail: mail.id, contact: contact.id, cc: [{ email: REFERRER }] })
     now = new Date(now.getTime() + 60 * 60_000)
     await approve(refused.id)
-    await expect(send(refused.id)).rejects.toThrow('The server refused gone-contact@studio.example. The copies went out.')
+    await expect(send(refused.id)).rejects.toThrow('The server refused gone-contact@studio.example (550 5.1.1 no such user). The copies went out.')
     expect(await get(refused.id)).toMatchObject({ status: 'failed' })
     expect((await app.payload.findByID({ collection: 'mail-contacts', id: contact.id })).status).toBe('bounced')
+  })
+
+  it.each(['full', 'later'])('a contact refused for now, %s, fails the mail but is not marked as bounced', async (box) => {
+    const contact = await createContact(app.payload, { email: `${box}@studio.example` })
+    const mail = await createMail(app.payload)
+    const message = await createMessage(app.payload, { mail: mail.id, contact: contact.id, cc: [{ email: REFERRER }] })
+    await approve(message.id)
+    await expect(send(message.id)).rejects.toThrow(`The server refused ${box}@studio.example`)
+    expect(await get(message.id)).toMatchObject({ status: 'failed', error: expect.stringContaining('The copies went out.') })
+    expect((await app.payload.findByID({ collection: 'mail-contacts', id: contact.id })).status).toBe('active')
   })
 })
 

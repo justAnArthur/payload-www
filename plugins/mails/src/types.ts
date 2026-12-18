@@ -48,6 +48,8 @@ export type MailTransport = {
   mailbox?: string | null
   /** It sends the `inlineImages` of a mail with it. Required for the option of that name. */
   inlineImages?: boolean
+  /** It sends `cc` and `bcc`. Required for a mail with copies. */
+  copies?: boolean
   /**
    * Resolves once the provider or server accepted the mail, with its message id and the copies it refused. Rejects
    * otherwise; with a `RecipientRejectedError` when the address of `to` does not exist.

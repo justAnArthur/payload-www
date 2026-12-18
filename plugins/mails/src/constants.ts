@@ -7,6 +7,9 @@ export const LOG = 'mail-log'
 export const SUPPRESSIONS = 'mail-suppressions'
 export const LOCKS = 'mail-locks'
 
+/** Copies of one message. */
+export const MAX_COPIES = 5
+
 export const SEND_DUE_TASK = 'sendDueMails'
 
 /** In one mail, the logo included. Each one is fetched before an approval. */

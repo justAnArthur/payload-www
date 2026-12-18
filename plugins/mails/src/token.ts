@@ -41,8 +41,9 @@ export const hashContent = ({ kind, sender, to, cc = [], subject, html, text }: 
   text: string
 }) => {
   const bcc = sender.bcc ?? []
-  // without copies as before, so that an approval of an earlier version still counts
-  const copies = cc.length > 0 || bcc.length > 0 ? [[...cc], [...bcc].map(normalizeEmail)] : []
+  // without copies as before, so that an approval of an earlier version still counts; the order of `bcc` in the
+  // config does not matter
+  const copies = cc.length > 0 || bcc.length > 0 ? [[...cc], bcc.map(normalizeEmail).sort()] : []
   return createHash('sha256')
     .update(JSON.stringify([kind, sender.from.name, sender.from.email, sender.replyTo, to, subject, html, text, ...copies]))
     .digest('base64url')
