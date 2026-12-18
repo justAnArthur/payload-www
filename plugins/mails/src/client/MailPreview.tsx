@@ -1,10 +1,11 @@
 'use client'
 
-import { Button, useAllFormFields, useConfig, useLocale } from '@payloadcms/ui'
+import { Button, useAllFormFields, useConfig, useDocumentInfo, useLocale } from '@payloadcms/ui'
 import { reduceFieldsToValues } from 'payload/shared'
 import { useEffect, useRef, useState } from 'react'
 
-import { MAILS } from '../constants'
+import { MAILS, MESSAGES } from '../constants'
+import type { Preview } from '../endpoints/mails'
 import { readError } from './readError'
 import { useImages } from './useImages'
 
@@ -45,13 +46,39 @@ const Frame = ({ html, device, height }: { html: string; device: Device; height:
   )
 }
 
-type Result = { html: string; problems: string[]; open: string[] }
+type Result = Preview
+
+type Choice = { id: string; label: string }
+type Listed = { id: string | number; status?: string; contact?: { name?: string | null; email?: string } | string | number | null }
+
+/** The messages of this mail that the person may read, newest first. */
+const useMessages = (api: string, mail: string | number | undefined) => {
+  const [messages, setMessages] = useState<Choice[]>([])
+  useEffect(() => {
+    if (mail === undefined) return
+    const controller = new AbortController()
+    const query = `where[mail][equals]=${encodeURIComponent(mail)}&depth=1&limit=100&sort=-updatedAt`
+    fetch(`${api}/${MESSAGES}?${query}`, { credentials: 'include', signal: controller.signal })
+      .then(async (response) => (response.ok ? ((await response.json()) as { docs: Listed[] }).docs : []))
+      .then((docs) => setMessages(docs.map(({ id, status, contact }) => {
+        const person = contact && typeof contact === 'object' ? contact : undefined
+        return { id: String(id), label: [person?.name, person?.email ?? 'a contact you cannot see', status].filter(Boolean).join(' · ') }
+      })))
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [api, mail])
+  return messages
+}
 
 /** The mail as the form stands, saved or not, with what is wrong in it. */
 export const MailPreview = () => {
   const [fields] = useAllFormFields()
   const { config } = useConfig()
   const { code: locale } = useLocale()
+  const { id } = useDocumentInfo()
+  const messages = useMessages(config.routes.api, id)
+  /** The message whose contact and values fill the mail; empty for the samples. */
+  const [message, setMessage] = useState('')
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState<string>()
   const [device, setDevice] = useState<Device>('Phone')
@@ -60,7 +87,11 @@ export const MailPreview = () => {
 
   const url = `${config.routes.api}/${MAILS}/render`
   // as text, so the effect runs when the mail changes and not on every render of the form
-  const body = JSON.stringify({ data: reduceFieldsToValues(fields, true), locale })
+  const data = reduceFieldsToValues(fields, true)
+  const body = JSON.stringify({ data, locale, id, message: message || undefined })
+  // the mail has no text in this language, but in others
+  const others = (result?.textIn ?? []).filter((code) => code !== locale)
+  const elsewhere = !String(data.subject ?? '').trim() && others.length > 0
 
   useEffect(() => {
     const controller = new AbortController()
@@ -87,7 +118,7 @@ export const MailPreview = () => {
     }
   }, [url, body])
 
-  const problems = [...(result?.problems ?? []), ...images.problems]
+  const problems = elsewhere ? [] : [...(result?.problems ?? []), ...images.problems]
 
   const retry = images.problems.length > 0 && (
     <Button buttonStyle="secondary" margin={false} onClick={images.retry} size="small">
@@ -115,7 +146,25 @@ export const MailPreview = () => {
   return (
     <section style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
       <h3 style={{ margin: 0 }}>Preview</h3>
+      {id !== undefined && (
+        <label style={{ display: 'grid', gap: 4 }}>
+          <span>Filled with</span>
+          <select value={message} onChange={(event) => setMessage(event.target.value)}>
+            <option value="">Samples</option>
+            {messages.map(({ id: value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      )}
       {error && <p role="alert" style={{ margin: 0 }}>{error}</p>}
+      {elsewhere && (
+        <p role="status" style={{ margin: 0 }}>
+          This mail has no text in {locale.toUpperCase()}. It has text in{' '}
+          {others.map((code, index) => (
+            <span key={code}>{index > 0 && ', '}<a href={`?locale=${code}`}>{code.toUpperCase()}</a></span>
+          ))}.
+        </p>
+      )}
+      {result?.note && <p role="status" style={{ margin: 0 }}>{result.note}</p>}
       {problems.length > 0 && (
         <ul style={{ margin: 0, padding: '8px 12px 8px 28px', background: 'var(--theme-warning-50)' }}>
           {problems.map((problem) => <li key={problem}>{problem}</li>)}
@@ -123,7 +172,7 @@ export const MailPreview = () => {
       )}
       {retry && <div>{retry}</div>}
       {result && result.open.length > 0 && (
-        <p style={{ margin: 0, color: 'var(--theme-elevation-600)' }}>Filled for each contact: {result.open.join(', ')}</p>
+        <p style={{ margin: 0, color: 'var(--theme-elevation-600)' }}>Samples, filled for each message: {result.open.join(', ')}</p>
       )}
       {result && (
         <>

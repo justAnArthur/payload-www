@@ -65,7 +65,8 @@ describe('endpoints', () => {
     }
     const { json } = await app.request('POST', '/mails/render', { token: tokens.viewer, body: { data: mail, locale: 'en' } })
     expect(json).toMatchObject({ problems: [], open: ['{{contact.name}}'] })
-    expect(json.html).toContain('&lt;b&gt;{{contact.name}}&lt;/b&gt;')
+    // a sample in its place, escaped as a real one
+    expect(json.html).toContain('&lt;b&gt;Jana Example&lt;/b&gt;')
   })
 
   it('images are fetched only for readers', async () => {

@@ -3,7 +3,7 @@ import { type CSSProperties, Fragment, type ReactNode } from 'react'
 
 import { MAX_IMAGES } from '../constants'
 import type { Brand, DocID, FindingRow, KeyValueRow, Labels, MailKind, Sender } from '../types'
-import { createInterpolator, type Interpolator, type Scope } from '../variables'
+import { createInterpolator, type Interpolator, type Sample, type Scope } from '../variables'
 import { type HeroBlock, renderHero } from './hero'
 import { renderInlineLinks } from './inlineLinks'
 import { addOutlook, GhostEnd, GhostStart, PREVIEW_FILLER, WIDTH } from './mailApps'
@@ -36,6 +36,8 @@ export type RenderMailArgs = {
   mediaUrl: (id: DocID) => Promise<string | null>
   /** A preview without a contact: values that a message will bring are listed in `open`, not as problems. */
   design?: boolean
+  /** With `design`: fills those values with samples, so that the preview looks like a mail. */
+  sample?: Sample
 }
 
 export type RenderedMail = {
@@ -119,6 +121,13 @@ const ButtonBlock = (block: MailBlock, { interpolate, theme: { body, colors } }:
   </Table>
 )
 
+const SAMPLE_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1116" height="600" viewBox="0 0 1116 600">'
+  + '<rect width="1116" height="600" fill="#d9ded6"/><rect x="72" y="72" width="420" height="36" rx="6" fill="#bcc4b8"/>'
+  + '<rect x="72" y="200" width="760" height="72" rx="8" fill="#bcc4b8"/><rect x="72" y="300" width="560" height="72" rx="8" fill="#bcc4b8"/>'
+  + '<text x="1044" y="556" text-anchor="end" font-family="Arial, sans-serif" font-size="30" fill="#6b7468">Sample picture</text></svg>'
+)}`
+
 /** The address of a picked file or a link, which is then one of the mail's images. */
 const imageSource = async (block: MailBlock, { interpolate, mediaUrl, images }: BlockContext, where: string) => {
   const media = block.media as DocID | { id: DocID } | null | undefined
@@ -126,6 +135,11 @@ const imageSource = async (block: MailBlock, { interpolate, mediaUrl, images }: 
   const picked = id ? await mediaUrl(id) : null
   if (id && !picked) interpolate.problems.push(`${where}: the file does not exist any more.`)
 
+  // a picture that each message brings: a drawing in its place, which nobody has to fetch
+  if (!picked && interpolate.sampled(block.url as string)) {
+    interpolate.url(block.url as string, `${where}, URL`)
+    return SAMPLE_PICTURE
+  }
   const src = picked ?? interpolate.url(block.url as string, `${where}, URL`)
   if (src) images.add(src)
   return src
@@ -351,7 +365,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
     findingsCount: findings.length,
     sender: args.sender,
     brand
-  }, { design: args.design })
+  }, { design: args.design, sample: args.sample })
 
   const subject = interpolate.text(mail.subject, 'Subject').trim()
   if (/[\r\n]/.test(subject)) interpolate.problems.push('Subject: it has a line break.')
@@ -414,7 +428,9 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
                         border: `1px solid ${colors.border}`,
                         ...(hero && { borderTop: 0 }),
                         borderRadius: hero ? '0 0 4px 4px' : 4,
-                        padding: 40
+                        padding: 40,
+                        // a long address must not make the mail wider than a phone
+                        overflowWrap: 'anywhere'
                       }}
                     >
                       {forText && top}

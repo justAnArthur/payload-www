@@ -4,11 +4,17 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 let fields: Record<string, { value: string }>
+/** Of the mail in the form; none while it is new. */
+let docId: number | undefined
+let listed: string[]
+let rendered: { id?: number; message?: string }[]
+let textIn: string[] | undefined
 
 vi.mock('@payloadcms/ui', () => ({
   Button: ({ children, onClick }: { children: string; onClick?: () => void }) => <button type="button" onClick={onClick}>{children}</button>,
   useAllFormFields: () => [fields],
   useConfig: () => ({ config: { routes: { api: '/cms-api' } } }),
+  useDocumentInfo: () => ({ id: docId }),
   useLocale: () => ({ code: 'en' })
 }))
 
@@ -26,6 +32,10 @@ let asked: { url: string; signal: AbortSignal; answer: (value: object) => void }
 beforeEach(() => {
   vi.useFakeTimers()
   asked = []
+  docId = undefined
+  listed = []
+  rendered = []
+  textIn = undefined
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     disconnect() {}
@@ -37,10 +47,16 @@ beforeEach(() => {
     }
   })
   vi.stubGlobal('fetch', vi.fn(async (endpoint: string, { body, signal }: { body: string; signal: AbortSignal }) => {
+    if (endpoint.startsWith('/cms-api/mail-messages?')) {
+      listed.push(endpoint)
+      return Response.json({ docs: [{ id: 3, status: 'draft', contact: { name: 'Petra', email: 'petra@shop.example' } }, { id: 4, status: 'sent', contact: 9 }] })
+    }
     if (endpoint === '/cms-api/mails/render') {
-      const { subject, image } = JSON.parse(body).data
-      const images = image.split(' ').map((src: string) => `<img src="${src}" alt="x">`).join('')
-      return Response.json({ html: `<p>${subject}</p>${images}`, problems: [], open: [] })
+      const request = JSON.parse(body)
+      rendered.push(request)
+      const { subject, image } = request.data
+      const images = image.split(' ').filter(Boolean).map((src: string) => `<img src="${src}" alt="x">`).join('')
+      return Response.json({ html: `<p>${subject}</p>${images}`, problems: ['a problem'], open: [], textIn, note: request.message && 'a note' })
     }
     return Response.json(await new Promise<object>((answer) => asked.push({ url: JSON.parse(body).url, signal, answer })))
   }))
@@ -145,4 +161,48 @@ it('does not ask for more images than a mail may have', async () => {
     await pass(10)
   }
   expect(asked).toHaveLength(20)
+})
+
+it('fills a saved mail with a message that is picked, and with samples again', async () => {
+  docId = 7
+  await type('Hi', '')
+  expect(listed).toEqual(['/cms-api/mail-messages?where[mail][equals]=7&depth=1&limit=100&sort=-updatedAt'])
+  const select = container.querySelector('select')!
+  expect([...select.options].map(({ textContent }) => textContent)).toEqual(['Samples', 'Petra · petra@shop.example · draft', 'a contact you cannot see · sent'])
+  expect(rendered.at(-1)).toMatchObject({ id: 7 })
+  expect(rendered.at(-1)).not.toHaveProperty('message')
+
+  await act(async () => {
+    select.value = '3'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await pass(300)
+  expect(rendered.at(-1)).toMatchObject({ id: 7, message: '3' })
+  expect(container.textContent).toContain('a note')
+
+  await act(async () => {
+    select.value = ''
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await pass(300)
+  expect(rendered.at(-1)).not.toHaveProperty('message')
+  expect(container.textContent).not.toContain('a note')
+})
+
+it('offers the languages that have text, instead of what is missing in this one', async () => {
+  docId = 7
+  textIn = ['sk']
+  await type('', '')
+  expect(container.textContent).toContain('This mail has no text in EN. It has text in SK.')
+  expect(container.querySelector('a[href="?locale=sk"]')).not.toBeNull()
+  expect(container.textContent).not.toContain('a problem')
+
+  await type('Hi', '')
+  expect(container.textContent).toContain('a problem')
+})
+
+it('has no picker while the mail is new', async () => {
+  await type('Hi', '')
+  expect(container.querySelector('select')).toBeNull()
+  expect(listed).toEqual([])
 })

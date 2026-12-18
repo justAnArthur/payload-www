@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The preview of a mail can be filled with one of its messages: the contact, values, findings and pictures, as the
+  review of that message shows them. Choosing one changes nothing, and only those who may read messages can.
+- Without a message the preview fills what each message brings with samples: a sample contact, a drawn picture, a
+  score, and findings like those of the mail's latest message, with or without a source.
+- A mail without text in the language of the form says in which languages it has text, instead of listing what is
+  empty.
+
+### Fixed
+
+- A long word, link or score no longer makes a mail wider than a phone.
+
+## [0.2.0] - 2026-12-17
+
 The database schema changes, so a database with migrations needs a new one.
 
 ### Added

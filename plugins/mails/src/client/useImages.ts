@@ -6,6 +6,8 @@ import { readError } from './readError'
 type Answer = { data: string; hash: string } | { problem: string }
 
 const IMAGES = 'img[src]'
+/** How the preview of a design draws a picture that each message brings. */
+const SAMPLE = 'data:image/svg+xml,'
 
 /** The image is in the address already, so this asks nobody for anything. */
 const showsHere = (data: string) =>
@@ -59,7 +61,8 @@ const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html
 /** The addresses to check. A placeholder has no image yet; a mail with more images than allowed is reported as such. */
 const sourcesOf = (html: string) =>
   new Set([...new Set([...parse(html).querySelectorAll(IMAGES)].map((image) => image.getAttribute('src')!))]
-    .filter((src) => !src.includes('{{'))
+    // a placeholder has no image yet, and a drawing of the preview is in the mail already
+    .filter((src) => !src.includes('{{') && !src.startsWith(SAMPLE))
     .slice(0, MAX_IMAGES))
 
 /**
@@ -116,7 +119,9 @@ export const useImages = (html: string | undefined, endpoint: string, { delay = 
     if (html === undefined) return { shown: '', checked: false, problems: [], hashes: {} }
     const mail = parse(html)
     for (const image of mail.querySelectorAll(IMAGES)) {
-      const answer = answers.get(image.getAttribute('src')!)
+      const src = image.getAttribute('src')!
+      const answer = answers.get(src)
+      if (src.startsWith(SAMPLE)) continue
       if (answer && 'data' in answer) image.setAttribute('src', answer.data)
       else image.removeAttribute('src')
     }
