@@ -1,7 +1,7 @@
 {
   "name": "@justanarthur/payload-plugin-mails",
   "description": "Payload CMS plugin to design mails, personalise them per contact and send them one by one: Resend for opted-in mail, SMTP for one-to-one cold mail, with opt-out, country rules and approval built in.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "private": false,
   "files": [

@@ -55,9 +55,14 @@ export type MessageDoc = {
   updatedAt: string
 }
 
-const findOne = async <T>(payload: Payload, collection: string, id: DocID | null | undefined): Promise<T | undefined> => {
+const findOne = async <T>(
+  payload: Payload,
+  collection: string,
+  id: DocID | null | undefined,
+  options: { locale?: string; fallbackLocale?: false } = {}
+): Promise<T | undefined> => {
   if (!id) return undefined
-  const { docs } = await payload.find({ collection, where: { id: { equals: id } }, limit: 1, depth: 0 })
+  const { docs } = await payload.find({ collection, where: { id: { equals: id } }, limit: 1, depth: 0, ...options })
   return docs[0] as T | undefined
 }
 
@@ -172,21 +177,20 @@ export const renderMessage = async (
   context: MailsContext,
   payload: Payload,
   { message, contact, sender }: Parties,
-  { test }: { test: boolean }
+  { test, design }: {
+    test: boolean
+    /** The mail as it stands in a form, in the language of the contact, instead of the one saved. */
+    design?: MailDoc
+  }
 ): Promise<Prepared | { problems: string[] }> => {
   const labels = context.labels[contact.language]
   if (!labels) return { problems: [`The language of the contact, "${contact.language}", is not set up.`] }
   if (!message.mail) return { problems: ['The message has no mail.'] }
 
-  const { docs } = await payload.find({
-    collection: MAILS,
-    where: { id: { equals: message.mail } },
-    limit: 1,
-    depth: 0,
+  const mail = design ?? (await findOne<MailDoc>(payload, MAILS, message.mail, {
     // a text missing in this language has to be seen as missing, not filled in another language
     ...(context.localized && { locale: contact.language, fallbackLocale: false as const })
-  })
-  const mail = docs[0] as MailDoc | undefined
+  }))
   if (!mail) return { problems: ['The mail does not exist any more.'] }
 
   if (!context.localized && mail.language !== contact.language) {

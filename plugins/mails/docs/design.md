@@ -70,6 +70,13 @@ approval and the test send. Only the design preview shows a mail that has proble
 With the option `languages` a mail names its one language and is refused for a contact of another, its follow-up
 included. Either way the language is frozen at approval, and a contact whose language changed since is not mailed.
 
+The preview of a design fills what each message brings with samples, so that it looks like a mail: a sample contact,
+the name of each value, a drawn picture that nobody fetches, a score, and findings shaped like those of the mail's
+latest message. Picked, a draft fills it instead, through the same `renderMessage` as its review, with the form's
+texts when they are in the contact's language and the saved ones otherwise. An approved message shows what was
+approved, as its review does, and says when one of its images is another one now. It is read with the access of the person
+who looks, so only those who may read messages can pick one.
+
 The preview is written into a frame with `srcdoc`. A preview page under the API route would need the host to let
 it be framed and run a script, which a strict Content-Security-Policy does not.
 

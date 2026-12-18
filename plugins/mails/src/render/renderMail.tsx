@@ -3,12 +3,13 @@ import { type CSSProperties, Fragment, type ReactNode } from 'react'
 
 import { MAX_IMAGES } from '../constants'
 import type { Brand, DocID, FindingRow, KeyValueRow, Labels, MailKind, Sender } from '../types'
-import { createInterpolator, type Interpolator, type Scope } from '../variables'
+import { createInterpolator, type Interpolator, type Sample, type Scope } from '../variables'
 import { type HeroBlock, renderHero } from './hero'
 import { renderInlineLinks } from './inlineLinks'
 import { addOutlook, GhostEnd, GhostStart, PREVIEW_FILLER, WIDTH } from './mailApps'
 import { cellWidth, createTheme, Panels, Table, type Theme } from './primitives'
 import { renderRichText, type RichText } from './richText'
+import { SAMPLE_PICTURE } from './samplePicture'
 import { linkSiteNames } from './siteNames'
 
 type MailBlock = { blockType: string } & Record<string, unknown>
@@ -38,6 +39,8 @@ export type RenderMailArgs = {
   copied?: boolean
   /** A preview without a contact: values that a message will bring are listed in `open`, not as problems. */
   design?: boolean
+  /** With `design`: fills those values with samples, so that the preview looks like a mail. */
+  sample?: Sample
 }
 
 export type RenderedMail = {
@@ -128,6 +131,11 @@ const imageSource = async (block: MailBlock, { interpolate, mediaUrl, images }: 
   const picked = id ? await mediaUrl(id) : null
   if (id && !picked) interpolate.problems.push(`${where}: the file does not exist any more.`)
 
+  // a picture that each message brings: a drawing in its place, which nobody has to fetch
+  if (!picked && interpolate.sampled(block.url as string)) {
+    interpolate.url(block.url as string, `${where}, URL`)
+    return SAMPLE_PICTURE
+  }
   const src = picked ?? interpolate.url(block.url as string, `${where}, URL`)
   if (src) images.add(src)
   return src
@@ -353,7 +361,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
     findingsCount: findings.length,
     sender: args.sender,
     brand
-  }, { design: args.design })
+  }, { design: args.design, sample: args.sample })
 
   const subject = interpolate.text(mail.subject, 'Subject').trim()
   if (/[\r\n]/.test(subject)) interpolate.problems.push('Subject: it has a line break.')
@@ -416,7 +424,9 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
                         border: `1px solid ${colors.border}`,
                         ...(hero && { borderTop: 0 }),
                         borderRadius: hero ? '0 0 4px 4px' : 4,
-                        padding: 40
+                        padding: 40,
+                        // a long address must not make the mail wider than a phone
+                        overflowWrap: 'anywhere'
                       }}
                     >
                       {forText && top}
