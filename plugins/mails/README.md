@@ -228,6 +228,27 @@ await optOut(payload, token) // the same answer, and takes the contact off
 - Deleting a contact deletes its messages. The log and, after an opt-out, a keyed hash of the address stay.
 - A suppression can be lifted by deleting its row, for example when somebody opts in again.
 
+### Copies
+
+`cc` on a message sends a copy to people the contact sees, e.g. who recommended them: `cc: [{ email: 'robin@partner.example' }]`,
+at most five, each once and none the contact's own. `bcc` on a sender sends each of its mails to addresses nobody sees, e.g. your own when the mailbox keeps
+no sent mail: `bcc: ['me@acme.example']`.
+
+- The review shows both, and the approval covers both: a changed `cc` needs a new approval, and a changed `bcc` in the
+  config stops the mails approved before.
+- A copy needs no basis, since the mail is to the contact. Copy only people who agreed to it.
+- An address of a copy on the suppression list stops the mail; it is never left out in silence.
+- The opt-out link is the contact's, and a mail with a copy says so. A mail with a copy, blind or not, has no
+  `List-Unsubscribe` headers, because the mail program of a copy would show a button that takes the contact off. A
+  copy who opens the link is asked first. Gmail and Yahoo want these headers from bulk senders, so leave copies out of
+  marketing mail to many people. `bcc` is on the sender, so give a sender of such mail no `bcc`, and use another sender
+  for the mails you want a copy of.
+- A test goes to you only. The follow-up keeps the copies. Caps and spacing count the mail once.
+- When the server refuses the contact but takes a copy, the mail failed, and the reason says that the copies went out.
+  The contact is marked as bounced only when its mailbox or domain does not exist. A refused copy alone is kept in the
+  send log.
+- A transport of your own has to set `copies: true` and send `cc` and `bcc`; otherwise a mail with copies is stopped.
+
 ### Follow-up
 
 Pick a follow-up mail on the message. When the first mail was sent, a draft is made that is due after

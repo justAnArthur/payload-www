@@ -58,7 +58,7 @@ beforeEach(() => {
       rendered.push(request)
       const { subject, image } = request.data
       const images = image.split(' ').filter(Boolean).map((src: string) => `<img src="${src}" alt="x">`).join('')
-      return Response.json({ html: `<p>${subject}</p>${images}`, problems: ['a problem'], open: [], textIn, note: request.message && 'a note', images: request.message && approved })
+      return Response.json({ html: `<p>${subject}</p>${images}`, problems: ['a problem'], open: [], textIn, note: request.message && 'a note', images: request.message && approved, cc: request.message && ['robin@partner.example'], bcc: request.message && ['me@acme.example'] })
     }
     return Response.json(await new Promise<object>((answer) => asked.push({ url: JSON.parse(body).url, signal, answer })))
   }))
@@ -181,6 +181,8 @@ it('fills a saved mail with a message that is picked, and with samples again', a
   await pass(300)
   expect(rendered.at(-1)).toMatchObject({ id: 7, message: '3' })
   expect(container.textContent).toContain('a note')
+  expect(container.textContent).toContain('Copy to: robin@partner.example')
+  expect(container.textContent).toContain('Blind copy to: me@acme.example')
 
   await act(async () => {
     select.value = ''

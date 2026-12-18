@@ -31,14 +31,20 @@ export const verifyOptOut = (secret: string, token: string): OptOutClaim | null 
 }
 
 /** Identifies exactly what was shown, so an approval counts for that and nothing else. */
-export const hashContent = ({ kind, sender, to, subject, html, text }: {
+export const hashContent = ({ kind, sender, to, cc = [], subject, html, text }: {
   kind: MailKind
-  sender: Pick<Sender, 'from' | 'replyTo'>
+  sender: Pick<Sender, 'from' | 'replyTo' | 'bcc'>
   to: string
+  cc?: readonly string[]
   subject: string
   html: string
   text: string
-}) =>
-  createHash('sha256')
-    .update(JSON.stringify([kind, sender.from.name, sender.from.email, sender.replyTo, to, subject, html, text]))
+}) => {
+  const bcc = sender.bcc ?? []
+  // without copies as before, so that an approval of an earlier version still counts; the order of `bcc` in the
+  // config does not matter
+  const copies = cc.length > 0 || bcc.length > 0 ? [[...cc], bcc.map(normalizeEmail).sort()] : []
+  return createHash('sha256')
+    .update(JSON.stringify([kind, sender.from.name, sender.from.email, sender.replyTo, to, subject, html, text, ...copies]))
     .digest('base64url')
+}

@@ -8,7 +8,7 @@ import type { MailsContext } from '../options'
 import { type MailDesign, renderMail } from '../render/renderMail'
 import { brandsOf } from '../rules'
 import { describeImage, readImage, toDataUrl } from '../send/images'
-import { checkRules, createMediaUrl, loadParties, type MailDoc, type MessageDoc, optOutLinks, renderMessage } from '../send/prepare'
+import { checkRules, copiesOf, copyProblems, createMediaUrl, loadParties, type MailDoc, type MessageDoc, optOutLinks, renderMessage } from '../send/prepare'
 import type { ImageHashes } from '../send/inline'
 import type { DocID, FindingRow } from '../types'
 
@@ -23,6 +23,9 @@ export type Preview = {
   textIn?: string[]
   /** Of an approved message whose images travel in the mail: their fingerprints at the approval. */
   images?: ImageHashes
+  /** Who gets a copy of a picked message, as its review shows it. */
+  cc?: string[]
+  bcc?: readonly string[]
 }
 
 const STATES: Record<string, string> = {
@@ -100,6 +103,8 @@ const previewOfMessage = async (
       problems: [],
       open: [],
       images: message.images ?? undefined,
+      cc: copiesOf(message),
+      bcc: context.senders[message.sender]?.bcc,
       note: `This message is ${STATES[message.status] ?? message.status}. This is the mail as it was approved, and changes here do not reach it.`
     }
   }
@@ -113,13 +118,19 @@ const previewOfMessage = async (
 
   const prepared = await renderMessage(context, req.payload, loaded.parties, { test: false, design })
   if (!('html' in prepared)) return { problems: prepared.problems, open: [] }
-  const { html, kind, brandKey: brand, problems } = prepared
-  const rules = await checkRules(context, req.payload, loaded.parties, { kind, brand }, new Date())
+  const { html, kind, brandKey: brand, problems, cc, to } = prepared
+  const { bcc } = loaded.parties.sender
+  const rules = [
+    ...(await checkRules(context, req.payload, loaded.parties, { kind, brand }, new Date())),
+    ...(await copyProblems(context, req.payload, { cc, bcc: bcc ?? [], to }))
+  ]
   const language = context.languages.find(({ code }) => code === contact.language)?.label ?? contact.language
   return {
     html,
     problems: [...rules, ...problems],
     open: [],
+    cc,
+    bcc,
     note: fromForm ? undefined : `The contact reads ${language}, so this is the saved mail in ${language}. Switch the language of the form to ${language} to see your changes.`
   }
 }

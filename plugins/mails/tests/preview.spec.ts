@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { writeState } from '../src/send/suppression'
-import { type App, createContact, createMail, createMessage, fakeTransport, richText, startApp } from './app'
+import { suppress, writeState } from '../src/send/suppression'
+import { hashEmail } from '../src/token'
+import { type App, SECRET, createContact, createMail, createMessage, fakeTransport, richText, startApp } from './app'
 
 /** Who may read messages, and who may only see mails. */
 const readers = ({ req }: { req: { user?: unknown } }) => (req.user as { role?: string } | null)?.role === 'reader'
@@ -11,7 +12,7 @@ let reader: string
 let designer: string
 beforeAll(async () => {
   app = await startApp({
-    senders: { main: { brand: 'acme', from: { name: 'Robin', email: 'robin@acme.example' }, transport: fakeTransport().transport, dailyCap: 9, coldSpacingMinutes: 1 } },
+    senders: { main: { brand: 'acme', from: { name: 'Robin', email: 'robin@acme.example' }, bcc: ['me@acme.example'], transport: fakeTransport(undefined, { copies: true }).transport, dailyCap: 9, coldSpacingMinutes: 1 } },
     access: { read: readers, edit: readers, send: readers }
   })
   reader = await app.login('users', 'reader@acme.example', { role: 'reader' })
@@ -101,6 +102,22 @@ describe('with a message', () => {
       review.json.html.replace('For Petra', 'Unsaved, for Petra').replace(/opt-out\/en\/[^"]+/, '')
     )
     expect(await app.payload.findByID({ collection: 'mail-messages', id: message.id })).toEqual(before)
+  })
+
+  it('shows the copies of the message, the note on its opt-out link, and a copy that may not go', async () => {
+    const { mail, message } = await setUp()
+    await app.payload.update({ collection: 'mail-messages', id: message.id, data: { cc: [{ email: 'robin@partner.example' }] } })
+    const { json } = await preview({ data: design(), id: mail.id, message: message.id })
+    expect(json).toMatchObject({ cc: ['robin@partner.example'], bcc: ['me@acme.example'], problems: [] })
+    expect(json.html).toContain('The link is for the recipient, not for those in copy.')
+
+    await suppress(app.payload, hashEmail(SECRET, 'robin@partner.example'), 'optedOut')
+    expect((await preview({ data: design(), id: mail.id, message: message.id })).json.problems)
+      .toEqual(['The copy to robin@partner.example is on the suppression list.'])
+
+    const review = await app.request('GET', `/mail-messages/${message.id}/review`, { token: reader })
+    expect(review.json).toMatchObject({ cc: ['robin@partner.example'], bcc: ['me@acme.example'] })
+    expect(review.json.problems).toEqual(['The copy to robin@partner.example is on the suppression list.'])
   })
 
   it('shows what keeps the message from going out', async () => {

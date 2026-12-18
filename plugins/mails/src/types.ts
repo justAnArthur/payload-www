@@ -23,6 +23,10 @@ export type OutgoingMail = {
   from: { name: string; email: string }
   to: string
   replyTo?: string
+  /** Shown to everybody who gets the mail. */
+  cc?: string[]
+  /** Shown to nobody. */
+  bcc?: string[]
   subject: string
   html: string
   text: string
@@ -44,11 +48,13 @@ export type MailTransport = {
   mailbox?: string | null
   /** It sends the `inlineImages` of a mail with it. Required for the option of that name. */
   inlineImages?: boolean
+  /** It sends `cc` and `bcc`. Required for a mail with copies. */
+  copies?: boolean
   /**
-   * Resolves once the provider or server accepted the mail, with its message id. Rejects otherwise;
-   * with a `RecipientRejectedError` when the address itself does not exist.
+   * Resolves once the provider or server accepted the mail, with its message id and the copies it refused. Rejects
+   * otherwise; with a `RecipientRejectedError` when the address of `to` does not exist.
    */
-  send: (mail: OutgoingMail) => Promise<{ id: string }>
+  send: (mail: OutgoingMail) => Promise<{ id: string; refused?: string[] }>
 }
 
 export type BrandColors = {
@@ -106,6 +112,8 @@ export type Sender = {
   brand: string | readonly string[]
   from: { name: string; email: string }
   replyTo?: string
+  /** Gets each mail of this sender as a blind copy, tests excepted, e.g. a mailbox that keeps no sent mail. */
+  bcc?: readonly string[]
   transport: MailTransport
   /** Most mails in any 24 hours, test sends not counted. */
   dailyCap: number
@@ -119,6 +127,8 @@ export type CountryRule = { cold: readonly Exclude<ContactBasis, 'none'>[] }
 /** Texts the recipient sees that are not part of a mail's design. */
 export type Labels = {
   optOutHint: string
+  /** After the opt-out link of a mail with a copy: it opts out the recipient. */
+  optOutForContact: string
   optOut: string
   privacy: string
   source: string

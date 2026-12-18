@@ -172,6 +172,8 @@ export const MailPreview = () => {
         </p>
       )}
       {result?.note && <p role="status" style={{ margin: 0 }}>{result.note}</p>}
+      {Boolean(result?.cc?.length) && <p style={{ margin: 0 }}>Copy to: {result!.cc!.join(', ')}</p>}
+      {Boolean(result?.bcc?.length) && <p style={{ margin: 0 }}>Blind copy to: {result!.bcc!.join(', ')}</p>}
       {problems.length > 0 && (
         <ul style={{ margin: 0, padding: '8px 12px 8px 28px', background: 'var(--theme-warning-50)' }}>
           {problems.map((problem) => <li key={problem}>{problem}</li>)}

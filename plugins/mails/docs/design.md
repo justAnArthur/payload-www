@@ -96,6 +96,14 @@ attachments. A message without hashes was approved with links and is sent with l
 The stylesheet with a brand's web fonts is the one thing the browser loads itself; it comes from the
 config, not from a mail.
 
+## Copies
+
+A copy is part of what is approved: `cc` is content of the message, and the hash covers it and the sender's `bcc`. The
+hash is the one of the version before when there are no copies, so earlier approvals still count. One mail goes to
+the contact and its copies, so it cannot carry an opt-out link of each; the link stays the contact's. The
+`List-Unsubscribe` headers would let the mail program of a copy take the contact off without a question, so a mail
+with any copy, blind ones included, has none, and the link in the text leads to the page that asks.
+
 ## Opt-out
 
 The layout, not an editor, adds the company, the postal address and the opt-out link to each marketing

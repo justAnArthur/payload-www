@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { NotFound } from 'payload'
 
-import { CONTACTS, LOG, MAILS, MESSAGES } from '../constants'
+import { CONTACTS, LOG, MAILS, MAX_COPIES, MESSAGES } from '../constants'
 import type { MailsContext } from '../options'
 import { identityProblems, type RenderedMail, renderMail, type MailDesign } from '../render/renderMail'
 import { ruleProblems } from '../rules'
@@ -34,6 +34,7 @@ export type MessageDoc = {
   contact?: DocID | null
   sender: string
   status: MessageStatus
+  cc?: { email?: string | null }[] | null
   values?: KeyValueRow[] | null
   findings?: FindingRow[] | null
   followUp?: { mail?: DocID | null; afterWorkingDays?: number | null } | null
@@ -84,6 +85,28 @@ export const optOutLinks = ({ optOut, secret }: MailsContext, language: string, 
 }
 
 export type Parties = { message: MessageDoc; contact: ContactDoc; sender: Sender }
+
+/** The addresses that get a copy of the message. */
+export const copiesOf = (message: Pick<MessageDoc, 'cc'>): string[] =>
+  (message.cc ?? []).flatMap(({ email }) => (email?.trim() ? [normalizeEmail(email)] : []))
+
+/** What keeps the copies of a message from going out. A copy is never left out in silence. */
+export const copyProblems = async (
+  context: MailsContext,
+  payload: Payload,
+  { cc, bcc, to }: { cc: string[]; bcc: readonly string[]; to: string }
+): Promise<string[]> => {
+  const problems: string[] = []
+  // also here: a message may come from before the check, or from the database directly
+  if (cc.length > MAX_COPIES) problems.push(`The message has ${cc.length} copies; at most ${MAX_COPIES} are allowed.`)
+  if (cc.includes(to)) problems.push(`The copy goes to ${to}, the contact itself.`)
+  for (const [kind, emails] of [['copy', cc], ['blind copy', bcc]] as const) {
+    for (const email of emails) {
+      if (await isSuppressed(context, payload, email)) problems.push(`The ${kind} to ${email} is on the suppression list.`)
+    }
+  }
+  return problems
+}
 
 /** The people of a message, or the reasons why it has none. */
 export const loadParties = async (
@@ -147,7 +170,7 @@ export const checkRules = async (
   ]
 }
 
-export type Prepared = RenderedMail & { kind: MailKind; brandKey: string; language: string; to: string; hash: string }
+export type Prepared = RenderedMail & { kind: MailKind; brandKey: string; language: string; to: string; cc: string[]; hash: string }
 
 /** Renders the message for its contact, in the contact's language. With `test`, the opt-out link does nothing. */
 export const renderMessage = async (
@@ -196,7 +219,9 @@ export const renderMessage = async (
     findings: message.findings ?? [],
     sender: sender.from,
     optOutUrl: link,
-    mediaUrl: createMediaUrl(context, payload)
+    mediaUrl: createMediaUrl(context, payload),
+    // only a copy that the contact sees needs the words; a blind one is the sender's own
+    copied: copiesOf(message).length > 0
   })
 
   // a draft of the follow-up is made only after the send, so a mistake in it would show too late
@@ -205,14 +230,18 @@ export const renderMessage = async (
     ? [`The follow-up mail is in "${followUp.language}", but the language of the contact is "${contact.language}".`]
     : []
 
+  const copied = copiesOf(message).length > 0 || Boolean(sender.bcc?.length)
+  // a test goes to the one who tests, without copies
+  const unsent = copied && !test && !sender.transport.copies ? [`The transport "${sender.transport.name}" does not send copies.`] : []
   return {
     ...rendered,
-    problems: [...rendered.problems, ...followUpProblems, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],
+    problems: [...rendered.problems, ...followUpProblems, ...unsent, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],
     kind,
     brandKey: mail.brand,
     language: contact.language,
     to,
-    hash: hashContent({ kind, sender, to, ...rendered })
+    cc: copiesOf(message),
+    hash: hashContent({ kind, sender, to, cc: copiesOf(message), ...rendered })
   }
 }
 

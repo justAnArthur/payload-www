@@ -116,6 +116,14 @@ describe('resend', () => {
     })
   })
 
+  it('posts the copies', async () => {
+    const fetch = vi.fn(async () => Response.json({ id: 'abc' }))
+    vi.stubGlobal('fetch', fetch)
+    await resendTransport({ apiKey: 'k' }).send({ ...mail, cc: ['robin@partner.example'], bcc: ['me@acme.example'] })
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toMatchObject({ cc: ['robin@partner.example'], bcc: ['me@acme.example'] })
+  })
+
   it('posts the images of a mail with it', async () => {
     const fetch = vi.fn(async () => Response.json({ id: 'abc' }))
     vi.stubGlobal('fetch', fetch)

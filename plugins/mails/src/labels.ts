@@ -3,6 +3,7 @@ import type { Labels } from './types'
 export const BUILT_IN_LABELS: Record<string, Labels> = {
   en: {
     optOutHint: 'Prefer not to hear from us?',
+    optOutForContact: 'The link is for the recipient, not for those in copy.',
     optOut: 'Unsubscribe',
     privacy: 'Privacy',
     source: 'Source',
@@ -15,6 +16,7 @@ export const BUILT_IN_LABELS: Record<string, Labels> = {
   },
   sk: {
     optOutHint: 'Neželáte si od nás ďalšie správy?',
+    optOutForContact: 'Odkaz je pre adresáta, nie pre tých, ktorí sú v kópii.',
     optOut: 'Odhlásiť sa',
     privacy: 'Ochrana súkromia',
     source: 'Zdroj',
@@ -27,6 +29,7 @@ export const BUILT_IN_LABELS: Record<string, Labels> = {
   },
   cs: {
     optOutHint: 'Nepřejete si od nás další zprávy?',
+    optOutForContact: 'Odkaz je pro adresáta, ne pro ty, kdo jsou v kopii.',
     optOut: 'Odhlásit se',
     privacy: 'Ochrana soukromí',
     source: 'Zdroj',
@@ -39,6 +42,7 @@ export const BUILT_IN_LABELS: Record<string, Labels> = {
   },
   de: {
     optOutHint: 'Sie möchten nichts mehr von uns hören?',
+    optOutForContact: 'Der Link gilt für den Empfänger, nicht für die Personen in Kopie.',
     optOut: 'Abmelden',
     privacy: 'Datenschutz',
     source: 'Quelle',
@@ -51,6 +55,7 @@ export const BUILT_IN_LABELS: Record<string, Labels> = {
   },
   uk: {
     optOutHint: 'Не хочете більше отримувати наші листи?',
+    optOutForContact: 'Посилання для адресата, а не для тих, хто в копії.',
     optOut: 'Відписатися',
     privacy: 'Конфіденційність',
     source: 'Джерело',
