@@ -192,6 +192,7 @@ async function ensureHeader(payload: Awaited<ReturnType<typeof getPayload>>) {
   return payload.updateGlobal({
     slug: 'header',
     data: {
+      _status: 'published',
       nav: [
         {
           id: cryptoId(),
@@ -240,6 +241,7 @@ async function ensureFooter(payload: Awaited<ReturnType<typeof getPayload>>) {
   return payload.updateGlobal({
     slug: 'footer',
     data: {
+      _status: 'published',
       nav: [
         {
           id: cryptoId(),

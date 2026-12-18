@@ -6,6 +6,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `queryGlobal` (and `queryDoc({ globalSlug })`) gives `null` for a global with drafts
+  that isn't published, unless `draft` is set. It skipped the published check the document getters
+  make, so a header, footer or settings global stayed on the site after it was unpublished. It
+  still skips the global's read access: settings globals closed to the API (`metadata`, `llms`) are
+  read as before, and so is every global without drafts.
+- `HeaderPage` and `FooterPage` render without links when their global isn't published.
+
+### Known limits
+
+- A global unpublished while it has draft changes that were never published can stay on the site until it is
+  next published or its cache entry expires: `@pro-laico/payload-revalidate` (0.8.5 to 0.8.8) compares
+  the new status with the latest version's, sees a draft follow a draft, and refreshes only the draft
+  tag. The fix belongs there. To take such a global down at once, publish it, then unpublish it.
+
+### Upgrading to 4.0
+
+- **Publish every global with drafts before upgrading, `header` and `footer` included.** A site that
+  filled them with `payload.updateGlobal` and no `_status` has them stored as drafts. They show
+  today and disappear with this version. Check each site:
+  `curl https://<site>/api/globals/header?depth=0` answers `{}` for one that isn't published, or in
+  Postgres `select _status from header;`. Press **Publish changes** in the admin for each, and add
+  `_status: 'published'` to every `updateGlobal` call that should stay live (seeds, scripts, MCP):
+  without it the global takes the status of its latest version, which can be a draft.
+- **Header and footer components get `data: null`** while their global isn't published, as the return
+  type of `queryGlobal` already says. `localesFromGlobal` then uses the static routing.
+
 ### Fixed
 
 - `populatePublishedAt` dates a document when it is published, not when it is first saved as a
