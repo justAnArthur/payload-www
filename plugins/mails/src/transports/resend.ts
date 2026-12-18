@@ -12,7 +12,7 @@ export const resendTransport = ({ apiKey }: { apiKey: string }): MailTransport =
     name: 'resend',
     kinds: ['transactional', 'marketing'],
     inlineImages: true,
-    send: async ({ kind, from, to, replyTo, subject, html, text, headers, idempotencyKey, inlineImages }) => {
+    send: async ({ kind, from, to, replyTo, cc, bcc, subject, html, text, headers, idempotencyKey, inlineImages }) => {
       // also here, so that a host that widens `kinds` by hand does not get past it
       if (kind === 'cold') throw new Error('Resend does not carry cold mail.')
 
@@ -27,6 +27,8 @@ export const resendTransport = ({ apiKey }: { apiKey: string }): MailTransport =
           from: `"${from.name.replace(/["\\]/g, '')}" <${from.email}>`,
           to: [to],
           reply_to: replyTo,
+          cc,
+          bcc,
           subject,
           html,
           text,

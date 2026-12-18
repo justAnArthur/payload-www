@@ -11,7 +11,7 @@ import { loadImages } from './images'
 import { changedImages, hashesOf, type ImageHashes, loadApproved, loadInline, putInline } from './inline'
 import { STALE_AFTER, withLock } from './lock'
 import { identityProblems } from '../render/renderMail'
-import { checkRules, loadMessage, loadParties, type MessageDoc, optOutLinks, type Parties, renderMessage } from './prepare'
+import { checkRules, copiesOf, copyProblems, loadMessage, loadParties, type MessageDoc, optOutLinks, type Parties, renderMessage } from './prepare'
 import { cancelUnsent, isSuppressed, takeOff, writeState } from './suppression'
 
 /** Who acts, for the log. Empty when the scheduled job does. */
@@ -60,6 +60,8 @@ export type Review = {
   to?: string
   from?: string
   replyTo?: string
+  cc?: string[]
+  bcc?: readonly string[]
   subject?: string
   html?: string
   text?: string
@@ -89,6 +91,8 @@ export const reviewMessage = async (
       from: sender && `${sender.from.name} <${sender.from.email}>`,
       replyTo: sender?.replyTo,
       to: to ?? undefined,
+      cc: copiesOf(message),
+      bcc: sender?.bcc,
       subject: subject ?? undefined,
       html,
       text: text ?? undefined,
@@ -106,9 +110,14 @@ export const reviewMessage = async (
   const prepared = await renderMessage(context, payload, parties, { test: false })
   if (!('html' in prepared)) return { status, from, problems: prepared.problems }
 
-  const { kind, brandKey: brand, to, subject, html, text, hash } = prepared
-  const problems = [...(await checkRules(context, payload, parties, { kind, brand }, now)), ...prepared.problems]
-  return { status, kind, from, replyTo, to, subject, html, text, hash: problems.length === 0 ? hash : undefined, problems }
+  const { kind, brandKey: brand, to, cc, subject, html, text, hash } = prepared
+  const { bcc } = parties.sender
+  const problems = [
+    ...(await checkRules(context, payload, parties, { kind, brand }, now)),
+    ...(await copyProblems(context, payload, { cc, bcc: bcc ?? [], to })),
+    ...prepared.problems
+  ]
+  return { status, kind, from, replyTo, to, cc, bcc, subject, html, text, hash: problems.length === 0 ? hash : undefined, problems }
 }
 
 /** The mail as it would be approved now. Throws when it may not be, or is not the one with `hash`. */
@@ -118,8 +127,12 @@ const prepareApproval = async (context: MailsContext, payload: Payload, message:
   const prepared = await renderMessage(context, payload, parties, { test: false })
   if (!('html' in prepared)) throw new MailBlockedError(prepared.problems)
 
-  const { kind, brandKey: brand } = prepared
-  const problems = [...(await checkRules(context, payload, parties, { kind, brand }, now)), ...prepared.problems]
+  const { kind, brandKey: brand, cc, to } = prepared
+  const problems = [
+    ...(await checkRules(context, payload, parties, { kind, brand }, now)),
+    ...(await copyProblems(context, payload, { cc, bcc: parties.sender.bcc ?? [], to })),
+    ...prepared.problems
+  ]
   if (problems.length > 0) throw new MailBlockedError(problems)
   if (hash !== prepared.hash) throw new ConflictError('The mail changed since you saw it. Look at it again.')
   return prepared
@@ -235,6 +248,7 @@ const createFollowUp = async (payload: Payload, { message, contact }: Parties, n
       mail: message.followUp.mail,
       contact: contact.id,
       sender: message.sender,
+      cc: message.cc?.map(({ email }) => ({ email })),
       values: message.values?.map(({ key, value }) => ({ key, value })),
       findings: message.findings?.map(({ title, observed, sourceName, sourceUrl, withoutSource }) => ({
         title, observed, sourceName, sourceUrl, withoutSource
@@ -334,8 +348,10 @@ const sendLocked = async (
     ...identityProblems({ html, text }, { kind, brand: context.brands[brand], optOutUrl: links.page })
   ]
   if (normalizeEmail(contact.email) !== to) problems.push('The address of the contact changed since the approval.')
-  if (message.approvedHash !== hashContent({ kind, sender, to, subject, html, text })) {
-    problems.push('The sender changed in the config since the approval.')
+  const cc = copiesOf(message)
+  problems.push(...(await copyProblems(context, payload, { cc, bcc: sender.bcc ?? [], to })))
+  if (message.approvedHash !== hashContent({ kind, sender, to, cc, subject, html, text })) {
+    problems.push('The sender or its blind copies changed in the config since the approval.')
   }
   if (images) problems.push(...images.problems)
   if (images && !sender.transport.inlineImages) problems.push(`The transport "${sender.transport.name}" does not send images in a mail.`)
@@ -349,10 +365,13 @@ const sendLocked = async (
     from: sender.from,
     to,
     replyTo: sender.replyTo,
+    ...(cc.length > 0 && { cc }),
+    ...(sender.bcc?.length && { bcc: [...sender.bcc] }),
     subject,
     ...(images ? putInline(html, images.images) : { html }),
     text,
-    headers: { ...optOutHeaders(kind, links.oneClick), ...(await threadHeaders(payload, message)) },
+    // a mail program of a copy would show a button that takes the contact off with one click
+    headers: { ...(cc.length === 0 && optOutHeaders(kind, links.oneClick)), ...(await threadHeaders(payload, message)) },
     idempotencyKey: `${MESSAGES}-${id}-${message.updatedAt}`
   }
 
@@ -367,8 +386,9 @@ const sendLocked = async (
   await writeState(payload, id, { status: 'sending' })
 
   let providerId: string
+  let refused: string[] = []
   try {
-    providerId = (await deliver(sender, mail)).id
+    ;({ id: providerId, refused = [] } = await deliver(sender, mail))
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     await payload.update({ collection: LOG, id: log.id, data: { outcome: 'failed', error: reason } })
@@ -380,7 +400,9 @@ const sendLocked = async (
   }
 
   await writeState(payload, id, { status: 'sent', sentAt: now.toISOString(), providerId })
-  await payload.update({ collection: LOG, id: log.id, data: { outcome: 'sent', providerId } })
+  // the mail went to the contact; what a copy did not get is kept with the attempt
+  const lost = refused.length > 0 ? `The server refused the copy to ${refused.join(', ')}.` : undefined
+  await payload.update({ collection: LOG, id: log.id, data: { outcome: 'sent', providerId, error: lost } })
   await createFollowUp(payload, loaded.parties, now)
 }
 

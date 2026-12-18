@@ -112,7 +112,7 @@ describe('from draft to sent', () => {
     await approve(message.id)
     const changed = context()
     changed.senders = { ...changed.senders, main: { ...changed.senders.main, replyTo: 'other@acme.example' } }
-    await expect(sendMessage(changed, app.payload, { id: message.id, actor, now })).rejects.toThrow('sender changed in the config')
+    await expect(sendMessage(changed, app.payload, { id: message.id, actor, now })).rejects.toThrow('changed in the config since the approval')
     expect(main.sent).toHaveLength(0)
   })
 

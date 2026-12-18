@@ -27,6 +27,8 @@ export type MailsContext = {
   access: { read: MailsAccess; edit: MailsAccess; send: MailsAccess }
 }
 
+const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
+
 const fail = (message: string): never => {
   throw new Error(`[${PACKAGE_NAME}] ${message}`)
 }
@@ -107,10 +109,15 @@ const checkSender = (key: string, sender: Sender, brands: Record<string, Brand>)
   const unknown = brandsOf(sender).find((brand) => !brands[brand])
   if (unknown !== undefined) fail(`\`senders.${key}.brand\` is "${unknown}", which is not in \`brands\`.`)
   if (!sender.from?.name?.trim()) fail(`\`senders.${key}.from.name\` is empty.`)
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender.from.email ?? '')) {
+  if (!EMAIL.test(sender.from.email ?? '')) {
     fail(`\`senders.${key}.from.email\` is not an address: "${sender.from.email}".`)
   }
   if (/[\r\n]/.test(sender.from.name)) fail(`\`senders.${key}.from.name\` has a line break.`)
+  if (sender.bcc !== undefined) {
+    if (!Array.isArray(sender.bcc)) fail(`\`senders.${key}.bcc\` has to be a list of addresses.`)
+    const wrong = sender.bcc.find((email) => !EMAIL.test(email ?? ''))
+    if (wrong !== undefined) fail(`\`senders.${key}.bcc\` has "${wrong}", which is not an address.`)
+  }
   if (!Number.isInteger(sender.dailyCap) || sender.dailyCap < 1) {
     fail(`\`senders.${key}.dailyCap\` must be a whole number from 1.`)
   }

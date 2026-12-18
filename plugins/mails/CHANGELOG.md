@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The database schema changes, so a database with migrations needs a new one. A language with its own `labels` needs
+the new label `optOutForContact`.
+
+### Added
+
+- `cc` on a message: copies that the contact sees. The approval covers them, the follow-up keeps them, and a copy on
+  the suppression list stops the mail. A mail with a copy has no `List-Unsubscribe` headers, and says that its opt-out
+  link is the recipient's.
+- `bcc` on a sender: blind copies of each of its mails, tests excepted. Changing it stops mails that were approved
+  before.
+- A transport may return the copies that the server refused; the send log keeps them. `smtpTransport` fails the mail
+  when the server refuses the contact but takes a copy.
+
+## [0.2.0] - 2026-12-17
+
 The database schema changes, so a database with migrations needs a new one.
 
 ### Added

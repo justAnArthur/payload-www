@@ -46,6 +46,8 @@ describe('options stop the app when', () => {
     ['a country allows "none"', { countries: { SK: { cold: ['none'] } } }, 'none'],
     ['a country code is not one', { countries: { Slovakia: { cold: [] } } }, 'ISO'],
     ['a transport does not send images in a mail', { inlineImages: true }, '`senders.main`'],
+    ['a blind copy is not an address', { senders: { main: { ...sender, bcc: ['me@acme.example', 'me'] } } }, '"me", which is not an address'],
+    ['the blind copies are not a list', { senders: { main: { ...sender, bcc: 'me@acme.example' } } }, 'a list of addresses'],
     ['the media collection is unknown', { mediaCollection: 'media' }, 'mediaCollection']
   ])('%s', (_, change, message) => expect(start(change)).toThrow(message))
 

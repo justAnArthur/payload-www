@@ -133,6 +133,8 @@ export const MessageReview = () => {
           <div style={box}>
             <div>From: {review.from}</div>
             {review.replyTo && <div>Replies to: {review.replyTo}</div>}
+            {Boolean(review.cc?.length) && <div>Copy to: {review.cc!.join(', ')}</div>}
+            {Boolean(review.bcc?.length) && <div>Blind copy to: {review.bcc!.join(', ')}</div>}
             <div>To: {review.to}</div>
             <div>Kind: {review.kind}</div>
             <div>Subject: <strong>{review.subject}</strong></div>

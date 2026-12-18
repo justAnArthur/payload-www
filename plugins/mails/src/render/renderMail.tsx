@@ -34,6 +34,8 @@ export type RenderMailArgs = {
   optOutUrl: string
   /** Absolute URL of a picked file, or `null` when it is gone. */
   mediaUrl: (id: DocID) => Promise<string | null>
+  /** Somebody gets a copy: the opt-out link says that it is the recipient's. */
+  copied?: boolean
   /** A preview without a contact: values that a message will bring are listed in `open`, not as problems. */
   design?: boolean
 }
@@ -431,6 +433,7 @@ export const renderMail = async (args: RenderMailArgs): Promise<RenderedMail> =>
                       {kind !== 'transactional' && (
                         <p style={legal}>
                           {labels.optOutHint} <a href={optOutUrl} style={link}>{labels.optOut}</a>
+                          {args.copied && ` ${labels.optOutForContact}`}
                         </p>
                       )}
                     </td>

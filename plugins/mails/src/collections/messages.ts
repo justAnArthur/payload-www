@@ -11,7 +11,7 @@ import type { FindingRow } from '../types'
 import { keyValues } from './keyValues'
 
 /** What an approval is about. Once approved, none of it may change. */
-const CONTENT = ['mail', 'contact', 'sender', 'values', 'findings', 'followUp', 'sendAfter'] as const
+const CONTENT = ['mail', 'contact', 'sender', 'cc', 'values', 'findings', 'followUp', 'sendAfter'] as const
 
 const comparable = (value: unknown): unknown => {
   // an unticked box is the same as one that was not there yet
@@ -87,6 +87,20 @@ export const createMessagesCollection = (context: MailsContext): CollectionConfi
           label: `${senders[value].from.name} <${senders[value].from.email}>`,
           value
         }))
+      },
+      {
+        name: 'cc',
+        type: 'array',
+        label: 'Copy to',
+        maxRows: 5,
+        labels: { singular: 'Address', plural: 'Addresses' },
+        admin: { description: 'Shown to the contact. Copy only people who agreed to it; the opt-out link stays the contact\'s.' },
+        validate: (rows: unknown) => {
+          const emails = ((rows ?? []) as { email?: string }[]).map(({ email }) => email?.trim().toLowerCase())
+          const twice = emails.find((email, index) => email && emails.indexOf(email) !== index)
+          return twice ? `${twice} is there twice.` : true
+        },
+        fields: [{ name: 'email', type: 'email', required: true }]
       },
       keyValues('values', 'values', 'Values for this message'),
       {

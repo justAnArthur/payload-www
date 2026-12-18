@@ -63,14 +63,17 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
     kinds,
     mailbox: auth ? mailboxOf(server, auth.user) : null,
     inlineImages: true,
-    send: async ({ kind, from, to, replyTo, subject, html, text, headers, inlineImages = [] }) => {
+    send: async ({ kind, from, to, replyTo, cc, bcc, subject, html, text, headers, inlineImages = [] }) => {
       if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
 
       try {
-        const { messageId } = await transporter.sendMail({
+        const { messageId, rejected } = await transporter.sendMail({
           from: { name: from.name, address: from.email },
           to,
           replyTo,
+          cc,
+          // nodemailer leaves it out of the headers
+          bcc,
           subject,
           html,
           // mail programs drop `data:` images, so each one travels as an inline attachment
@@ -79,8 +82,14 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
           text,
           headers
         })
-        return { id: messageId }
+        const refused = rejected.map((address) => address.toLowerCase())
+        // the server took the copies but not the contact: they got it, the contact did not
+        if (refused.includes(to.toLowerCase())) {
+          throw new RecipientRejectedError(`The server refused ${to}. The copies went out.`)
+        }
+        return { id: messageId, refused }
       } catch (error) {
+        if (error instanceof RecipientRejectedError) throw error
         const { responseCode, response = '' } = error as SmtpError
         // these say that the mailbox or its domain does not exist; 5.1.7 and 5.1.8 are about the sender,
         // and other codes refuse this one mail
