@@ -66,7 +66,10 @@ export const renderHero = (block: HeroBlock, args: Args): ReactNode => {
 
   const hasScore = block.hasScore !== false
   const label = hasScore ? interpolate.text(block.label, `${where}, label`) : ''
-  const score = hasScore ? interpolate.text(block.score, `${where}, score`).trim() : ''
+  // the sample of a score is a score, so that the strip has something to show
+  const sampleScore = hasScore && interpolate.sampled(block.score) && String(Math.round((block.max || 100) * 0.72))
+  const filled = hasScore ? interpolate.text(block.score, `${where}, score`).trim() : ''
+  const score = sampleScore || filled
   const of = hasScore ? interpolate.text(block.of, `${where}, "of"`) : ''
   const site = hasScore ? interpolate.optional(block.site, `${where}, site`) : ''
   const note = hasScore ? interpolate.optional(block.note, `${where}, note`) : ''
@@ -110,18 +113,22 @@ export const renderHero = (block: HeroBlock, args: Args): ReactNode => {
                   <div
                     style={{
                       fontSize: 60, lineHeight: '64px', fontWeight: 600, letterSpacing: -2, color: colors.barText,
+                      // the other cell gives way
                       whiteSpace: 'nowrap'
                     }}
                   >
                     {score}
-                    <span style={{ fontSize: 15, fontWeight: 400, letterSpacing: 0, color: colors.barMuted }}>&nbsp; {of}</span>
+                    <span style={{ fontSize: 15, fontWeight: 400, letterSpacing: 0, color: colors.barMuted, whiteSpace: 'normal' }}>&nbsp; {of}</span>
                   </div>
                 </td>
                 {(site || note) && (
                   <td
                     align="right"
                     valign="bottom"
-                    style={{ paddingBottom: 8, fontFamily: body, fontSize: 15, lineHeight: '22px', color: colors.barText }}
+                    style={{
+                      paddingBottom: 8, fontFamily: body, fontSize: 15, lineHeight: '22px', color: colors.barText,
+                      overflowWrap: 'anywhere'
+                    }}
                   >
                     {site && <strong style={{ fontWeight: 600 }}>{site}</strong>}
                     {site && note && <br />}

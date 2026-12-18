@@ -51,21 +51,34 @@ export type Interpolator = {
   optional: (template: string | null | undefined, where: string) => string
   /** Fills a link and checks that it is an absolute http(s) or mailto link. */
   url: (template: string | null | undefined, where: string) => string
+  /** Only with `sample`: whether the text has a placeholder that the sample fills. */
+  sampled: (template: string | null | undefined) => boolean
 }
+
+/** A value for a placeholder that a contact or message will fill. */
+export type Sample = (path: string) => string
 
 /**
  * Fills `{{placeholders}}` from the scope in one pass. Whatever cannot be filled stays as it is in the
  * returned text and is added to `problems`; only a result without problems may be sent.
  *
  * `design` is for the preview of a mail without a contact: there a missing value is normal, so it is
- * listed in `open` instead.
+ * listed in `open` instead. With `sample` as well, such a value is filled from it, so that the preview looks like a
+ * mail; a web link with one leads to example.com.
  */
-export const createInterpolator = (scope: Scope, { design = false } = {}): Interpolator => {
+export const createInterpolator = (scope: Scope, { design = false, sample }: { design?: boolean; sample?: Sample } = {}): Interpolator => {
   const problems: string[] = []
   const open: string[] = []
   const report = (problem: string) => {
     if (!problems.includes(problem)) problems.push(problem)
   }
+
+  const missing = (path: string) => {
+    const found = lookUp(scope, path)
+    return found.known && !found.value?.trim()
+  }
+  const sampled: Interpolator['sampled'] = (template) =>
+    Boolean(design && sample && template && [...template.matchAll(PLACEHOLDER)].some(([, path]) => missing(path)))
 
   const fill = (template: string, where: string, encode: (value: string) => string = (value) => value) => {
     const literal = template.replace(PLACEHOLDER, '')
@@ -85,7 +98,7 @@ export const createInterpolator = (scope: Scope, { design = false } = {}): Inter
       if (!value) {
         if (!design) report(`${where}: ${placeholder} has no value.`)
         else if (!open.includes(placeholder)) open.push(placeholder)
-        return placeholder
+        return sample ? encode(sample(path)) : placeholder
       }
       if (/\{\{|\}\}/.test(value) || SINGLE_BRACES.test(value)) {
         report(`${where}: the value of ${placeholder} contains a placeholder itself.`)
@@ -105,11 +118,16 @@ export const createInterpolator = (scope: Scope, { design = false } = {}): Inter
     problems,
     open,
     text,
+    sampled,
     optional: (template, where) => (template?.trim() ? fill(template, where) : ''),
     url: (template, where) => {
       if (!template?.trim()) return text(template, where)
 
       const trimmed = template.trim()
+      if (sampled(trimmed) && !trimmed.startsWith('mailto:')) {
+        fill(trimmed, where)
+        return 'https://example.com/'
+      }
       // a value that is the start of the link is the link; inside one it is a part to escape
       const startsWithValue = /^\{\{[^{}]*\}\}/.test(trimmed)
       let first = true
