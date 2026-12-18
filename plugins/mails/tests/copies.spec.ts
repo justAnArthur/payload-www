@@ -22,6 +22,7 @@ const catcher = new SMTPServer({
   onRcptTo: ({ address }, _, done) => {
     if (address.startsWith('gone')) return done(Object.assign(new Error('5.1.1 no such user'), { responseCode: 550 }))
     if (address.startsWith('full')) return done(Object.assign(new Error('5.2.2 mailbox full'), { responseCode: 552 }))
+    if (address.startsWith('policy')) return done(Object.assign(new Error('5.7.1 not accepted here'), { responseCode: 550 }))
     if (address.startsWith('later')) return done(Object.assign(new Error('4.7.1 try again later'), { responseCode: 450 }))
     return done()
   },
@@ -214,6 +215,29 @@ describe('copies', () => {
     await expect(send(refused.id)).rejects.toThrow('The server refused gone-contact@studio.example (550 5.1.1 no such user). The copies went out.')
     expect(await get(refused.id)).toMatchObject({ status: 'failed' })
     expect((await app.payload.findByID({ collection: 'mail-contacts', id: contact.id })).status).toBe('bounced')
+  })
+
+  it.each([
+    ['refused for a policy, with a copy that is gone', 'policy@studio.example', 'gone@partner.example', 'active'],
+    ['gone, with a copy refused for a policy', 'gone-too@studio.example', 'policy@partner.example', 'bounced']
+  ])('when everybody is refused, the contact is judged by its own answer: %s', async (_, email, copy, status) => {
+    const { main } = options.senders
+    const alone = { senders: { main: { ...main, bcc: undefined } } }
+    const contact = await createContact(app.payload, { email })
+    const mail = await createMail(app.payload)
+    const message = await createMessage(app.payload, { mail: mail.id, contact: contact.id, cc: [{ email: copy }] })
+    await approve(message.id, alone)
+    await expect(send(message.id, alone)).rejects.toThrow()
+    expect(await get(message.id)).toMatchObject({ status: 'failed' })
+    expect((await app.payload.findByID({ collection: 'mail-contacts', id: contact.id })).status).toBe(status)
+  })
+
+  it('a test needs no transport that sends copies', async () => {
+    const { main } = options.senders
+    const without = { senders: { main: { ...main, bcc: undefined, transport: { ...main.transport, copies: false } } } }
+    const message = await draft()
+    await sendTest(context(without), app.payload, { id: message.id, to: 'tester@acme.example', actor: null, now })
+    expect(received[0].rcpt).toEqual(['tester@acme.example'])
   })
 
   it.each(['full', 'later'])('a contact refused for now, %s, fails the mail but is not marked as bounced', async (box) => {

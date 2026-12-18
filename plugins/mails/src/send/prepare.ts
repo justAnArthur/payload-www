@@ -227,7 +227,8 @@ export const renderMessage = async (
     : []
 
   const copied = copiesOf(message).length > 0 || Boolean(sender.bcc?.length)
-  const unsent = copied && !sender.transport.copies ? [`The transport "${sender.transport.name}" does not send copies.`] : []
+  // a test goes to the one who tests, without copies
+  const unsent = copied && !test && !sender.transport.copies ? [`The transport "${sender.transport.name}" does not send copies.`] : []
   return {
     ...rendered,
     problems: [...rendered.problems, ...followUpProblems, ...unsent, ...identityProblems(rendered, { kind, brand, optOutUrl: link })],

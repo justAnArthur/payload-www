@@ -2,9 +2,6 @@ import { createTransport } from 'nodemailer'
 
 import { PACKAGE_NAME } from '../constants'
 import { RecipientRejectedError } from '../errors'
-
-/** The contact did not get the mail, for now or for another reason than a missing mailbox, but its copies did. */
-class CopiesOnlyError extends Error {}
 import type { MailKind, MailTransport } from '../types'
 
 /**
@@ -31,7 +28,10 @@ export type SmtpOptions = {
 const mailboxOf = (server: string, user: string) =>
   `${server} as ${user.trim().toLowerCase()}`.replaceAll('googlemail.com', 'gmail.com')
 
-type SmtpError = Error & { responseCode?: number; response?: string; recipient?: string }
+/** The contact did not get the mail, for now or for another reason than a missing mailbox, but its copies did. */
+class CopiesOnlyError extends Error {}
+
+type SmtpError = Error & { responseCode?: number; response?: string; recipient?: string; rejectedErrors?: SmtpError[] }
 
 /**
  * Whether the server says that the mailbox or its domain does not exist. 5.1.7 and 5.1.8 are about the sender, and
@@ -76,6 +76,7 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
     copies: true,
     send: async ({ kind, from, to, replyTo, cc, bcc, subject, html, text, headers, inlineImages = [] }) => {
       if (!kinds.includes(kind)) throw new Error(`${server} does not carry ${kind} mail.`)
+      const refusalOf = (errors: SmtpError[]) => errors.find(({ recipient }) => recipient?.toLowerCase() === to.toLowerCase())
 
       try {
         const { messageId, rejected, rejectedErrors = [] } = await transporter.sendMail({
@@ -96,14 +97,17 @@ export const smtpTransport = ({ host, port, auth }: SmtpOptions): MailTransport 
         const refused = rejected.map((address) => address.toLowerCase())
         // the server took the copies but not the contact: they got it, the contact did not
         if (refused.includes(to.toLowerCase())) {
-          const why = (rejectedErrors as SmtpError[]).find(({ recipient }) => recipient?.toLowerCase() === to.toLowerCase())
+          const why = refusalOf(rejectedErrors as SmtpError[])
           const reason = `The server refused ${to}${why?.response ? ` (${why.response})` : ''}. The copies went out.`
           throw why && isGone(why) ? new RecipientRejectedError(reason, { cause: why }) : new CopiesOnlyError(reason, { cause: why })
         }
         return { id: messageId, refused }
       } catch (error) {
         if (error instanceof RecipientRejectedError || error instanceof CopiesOnlyError) throw error
-        if (isGone(error as SmtpError)) throw new RecipientRejectedError((error as SmtpError).response ?? '', { cause: error })
+        // when the server refused everybody, its error is of the last one, which may be a copy
+        const { rejectedErrors } = error as SmtpError
+        const why = rejectedErrors ? refusalOf(rejectedErrors) : (error as SmtpError)
+        if (why && isGone(why)) throw new RecipientRejectedError(why.response ?? '', { cause: error })
         throw error
       }
     }

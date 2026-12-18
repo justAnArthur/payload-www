@@ -240,7 +240,8 @@ no sent mail: `bcc: ['me@acme.example']`.
 - The opt-out link is the contact's, and a mail with a copy says so. A mail with a copy, blind or not, has no
   `List-Unsubscribe` headers, because the mail program of a copy would show a button that takes the contact off. A
   copy who opens the link is asked first. Gmail and Yahoo want these headers from bulk senders, so leave copies out of
-  marketing mail to many people.
+  marketing mail to many people. `bcc` is on the sender, so give a sender of such mail no `bcc`, and use another sender
+  for the mails you want a copy of.
 - A test goes to you only. The follow-up keeps the copies. Caps and spacing count the mail once.
 - When the server refuses the contact but takes a copy, the mail failed, and the reason says that the copies went out.
   The contact is marked as bounced only when its mailbox or domain does not exist. A refused copy alone is kept in the
