@@ -329,9 +329,12 @@ const BrandMark = ({ brand, theme }: { brand: Brand; theme: Theme }) => {
     <img
       src={brand.logo.url}
       alt={brand.logo.alt}
+      // Outlook goes by the attributes; mail programs whose own rules beat attributes, by the style
       width={brand.logo.width}
       height={brand.logo.height}
-      style={{ display: 'block', border: 0 }}
+      style={{
+        display: 'block', width: brand.logo.width, height: brand.logo.height, maxWidth: brand.logo.width, border: 0
+      }}
     />
   )
   const mark = logo && brand.logo?.withName ? (

@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The logo keeps its `width` and `height` in mail programs whose own rules beat the attributes of an image, such as
+  Apple Mail. Its style carries the size now, with the attributes kept for Outlook, so a large file no longer shows in
+  its own size.
+
+## [0.4.0] - 2026-12-18
+
 The database schema changes, so a database with migrations needs a new one. A language with its own `labels` needs
 the new label `optOutForContact`.
 
