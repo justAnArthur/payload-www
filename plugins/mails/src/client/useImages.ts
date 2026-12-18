@@ -5,9 +5,9 @@ import { readError } from './readError'
 
 type Answer = { data: string; hash: string } | { problem: string }
 
+import { SAMPLE_PICTURE } from '../render/samplePicture'
+
 const IMAGES = 'img[src]'
-/** How the preview of a design draws a picture that each message brings. */
-const SAMPLE = 'data:image/svg+xml,'
 
 /** The image is in the address already, so this asks nobody for anything. */
 const showsHere = (data: string) =>
@@ -62,7 +62,7 @@ const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html
 const sourcesOf = (html: string) =>
   new Set([...new Set([...parse(html).querySelectorAll(IMAGES)].map((image) => image.getAttribute('src')!))]
     // a placeholder has no image yet, and a drawing of the preview is in the mail already
-    .filter((src) => !src.includes('{{') && !src.startsWith(SAMPLE))
+    .filter((src) => !src.includes('{{') && src !== SAMPLE_PICTURE)
     .slice(0, MAX_IMAGES))
 
 /**
@@ -121,7 +121,7 @@ export const useImages = (html: string | undefined, endpoint: string, { delay = 
     for (const image of mail.querySelectorAll(IMAGES)) {
       const src = image.getAttribute('src')!
       const answer = answers.get(src)
-      if (src.startsWith(SAMPLE)) continue
+      if (src === SAMPLE_PICTURE) continue
       if (answer && 'data' in answer) image.setAttribute('src', answer.data)
       else image.removeAttribute('src')
     }

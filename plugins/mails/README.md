@@ -97,8 +97,8 @@ To write your own transport, return `{ name, kinds, mailbox, send }` (type `Mail
 ## Using it
 
 1. **Mails**: design the mail. The preview beside the form follows what you type. It fills the variables that each
-   contact or message brings with samples, and lists them; or pick one of the mail's messages under **Filled with**
-   to see the mail as its contact gets it. Picking one changes nothing.
+   contact or message brings with samples, and lists them; or pick one of the mail's newest messages under **Filled with**
+   to see the mail as its contact gets it; an approved one as it was approved. Picking one changes nothing.
 2. **Contacts**: say where you found the person and on which basis you may write.
 3. **Messages**: pick a contact, a mail and a sender, add the values and findings, and save. Below the form
    you see the result for this contact and whatever blocks it. Send a test to yourself, then **Approve**,

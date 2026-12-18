@@ -64,7 +64,7 @@ export type Sample = (path: string) => string
  *
  * `design` is for the preview of a mail without a contact: there a missing value is normal, so it is
  * listed in `open` instead. With `sample` as well, such a value is filled from it, so that the preview looks like a
- * mail; a link with one leads to example.com.
+ * mail; a web link with one leads to example.com.
  */
 export const createInterpolator = (scope: Scope, { design = false, sample }: { design?: boolean; sample?: Sample } = {}): Interpolator => {
   const problems: string[] = []
@@ -124,7 +124,7 @@ export const createInterpolator = (scope: Scope, { design = false, sample }: { d
       if (!template?.trim()) return text(template, where)
 
       const trimmed = template.trim()
-      if (sampled(trimmed)) {
+      if (sampled(trimmed) && !trimmed.startsWith('mailto:')) {
         fill(trimmed, where)
         return 'https://example.com/'
       }

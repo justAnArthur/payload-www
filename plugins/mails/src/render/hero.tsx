@@ -113,7 +113,8 @@ export const renderHero = (block: HeroBlock, args: Args): ReactNode => {
                   <div
                     style={{
                       fontSize: 60, lineHeight: '64px', fontWeight: 600, letterSpacing: -2, color: colors.barText,
-                      overflowWrap: 'anywhere'
+                      // the other cell gives way
+                      whiteSpace: 'nowrap'
                     }}
                   >
                     {score}

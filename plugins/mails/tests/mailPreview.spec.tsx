@@ -166,7 +166,7 @@ it('does not ask for more images than a mail may have', async () => {
 it('fills a saved mail with a message that is picked, and with samples again', async () => {
   docId = 7
   await type('Hi', '')
-  expect(listed).toEqual(['/cms-api/mail-messages?where[mail][equals]=7&depth=1&limit=100&sort=-updatedAt'])
+  expect(listed).toEqual(['/cms-api/mail-messages?where[mail][equals]=7&depth=1&limit=100&sort=-updatedAt&select[contact]=true&select[status]=true'])
   const select = container.querySelector('select')!
   expect([...select.options].map(({ textContent }) => textContent)).toEqual(['Samples', 'Petra · petra@shop.example · draft', 'a contact you cannot see · sent'])
   expect(rendered.at(-1)).toMatchObject({ id: 7 })

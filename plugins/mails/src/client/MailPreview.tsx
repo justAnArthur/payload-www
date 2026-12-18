@@ -57,7 +57,7 @@ const useMessages = (api: string, mail: string | number | undefined) => {
   useEffect(() => {
     if (mail === undefined) return
     const controller = new AbortController()
-    const query = `where[mail][equals]=${encodeURIComponent(mail)}&depth=1&limit=100&sort=-updatedAt`
+    const query = `where[mail][equals]=${encodeURIComponent(mail)}&depth=1&limit=100&sort=-updatedAt&select[contact]=true&select[status]=true`
     fetch(`${api}/${MESSAGES}?${query}`, { credentials: 'include', signal: controller.signal })
       .then(async (response) => (response.ok ? ((await response.json()) as { docs: Listed[] }).docs : []))
       .then((docs) => setMessages(docs.map(({ id, status, contact }) => {
@@ -91,7 +91,7 @@ export const MailPreview = () => {
   const body = JSON.stringify({ data, locale, id, message: message || undefined })
   // the mail has no text in this language, but in others
   const others = (result?.textIn ?? []).filter((code) => code !== locale)
-  const elsewhere = !String(data.subject ?? '').trim() && others.length > 0
+  const elsewhere = !message && !String(data.subject ?? '').trim() && others.length > 0
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,7 +108,10 @@ export const MailPreview = () => {
         setResult((await response.json()) as Result)
         setError(undefined)
       } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
+        if (controller.signal.aborted) return
+        setError(reason instanceof Error ? reason.message : String(reason))
+        // not the mail of another message, next to the error of this one
+        setResult(undefined)
       }
     }
     const timer = setTimeout(() => void load(), 250)

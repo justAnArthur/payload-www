@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { writeState } from '../src/send/suppression'
 import { type App, createContact, createMail, createMessage, fakeTransport, richText, startApp } from './app'
 
 /** Who may read messages, and who may only see mails. */
@@ -116,6 +117,17 @@ describe('with a message', () => {
     expect(json.note).toContain('The contact reads SK')
   })
 
+  it('shows an approved message as it was approved', async () => {
+    const { mail, message } = await setUp()
+    await writeState(app.payload, message.id, { status: 'approved', html: '<p>As approved</p>', text: 'x' })
+    const { json } = await preview({ data: design('Changed since'), id: mail.id, message: message.id })
+    expect(json).toMatchObject({ html: '<p>As approved</p>', problems: [], note: expect.stringContaining('This message is approved') })
+  })
+
+  it.each([{ id: { not_equals: 0 } }, { id: [2] }, { message: { not_equals: 0 } }])('refuses an id that is none: %o', async (body) => {
+    expect((await preview({ data: design(), ...body })).status).toBe(400)
+  })
+
   it('only for those who may read messages, and only of this mail', async () => {
     const { mail, message } = await setUp()
     const other = await createMail(app.payload, design())
@@ -126,8 +138,16 @@ describe('with a message', () => {
   })
 })
 
-it('keeps a long word inside the card on a phone', async () => {
+it('keeps a long word inside the card on a phone, and the score on one line', async () => {
   const { json } = await preview({ data: design() })
   expect(json.html).toContain('padding:40px;overflow-wrap:anywhere')
-  expect(json.html).toMatch(/letter-spacing:-2px;color:#ffffff;overflow-wrap:anywhere/)
+  expect(json.html).toMatch(/letter-spacing:-2px;color:#ffffff;white-space:nowrap/)
+  expect(json.html).toMatch(/line-height:22px;color:#ffffff;overflow-wrap:anywhere/)
+})
+
+it('writes a sample address in a mail link', async () => {
+  const blocks = [{ blockType: 'mailButton', label: 'Write', url: 'mailto:{{contact.email}}' }, { blockType: 'mailButton', label: 'See', url: '{{values.page}}' }]
+  const { json } = await preview({ data: { ...design(), blocks } })
+  expect(json.html).toContain('href="mailto:jana%40studio.example"')
+  expect(json.html).toContain('href="https://example.com/"')
 })

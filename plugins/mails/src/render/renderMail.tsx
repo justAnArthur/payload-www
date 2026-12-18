@@ -9,6 +9,7 @@ import { renderInlineLinks } from './inlineLinks'
 import { addOutlook, GhostEnd, GhostStart, PREVIEW_FILLER, WIDTH } from './mailApps'
 import { cellWidth, createTheme, Panels, Table, type Theme } from './primitives'
 import { renderRichText, type RichText } from './richText'
+import { SAMPLE_PICTURE } from './samplePicture'
 import { linkSiteNames } from './siteNames'
 
 type MailBlock = { blockType: string } & Record<string, unknown>
@@ -120,13 +121,6 @@ const ButtonBlock = (block: MailBlock, { interpolate, theme: { body, colors } }:
     </tr>
   </Table>
 )
-
-const SAMPLE_PICTURE = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="1116" height="600" viewBox="0 0 1116 600">'
-  + '<rect width="1116" height="600" fill="#d9ded6"/><rect x="72" y="72" width="420" height="36" rx="6" fill="#bcc4b8"/>'
-  + '<rect x="72" y="200" width="760" height="72" rx="8" fill="#bcc4b8"/><rect x="72" y="300" width="560" height="72" rx="8" fill="#bcc4b8"/>'
-  + '<text x="1044" y="556" text-anchor="end" font-family="Arial, sans-serif" font-size="30" fill="#6b7468">Sample picture</text></svg>'
-)}`
 
 /** The address of a picked file or a link, which is then one of the mail's images. */
 const imageSource = async (block: MailBlock, { interpolate, mediaUrl, images }: BlockContext, where: string) => {

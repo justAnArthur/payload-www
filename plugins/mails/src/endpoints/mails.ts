@@ -79,6 +79,16 @@ const previewOfMessage = async (
     throw new APIError('The message uses another mail.', 422, undefined, true)
   }
 
+  // what was approved does not change any more: it is shown as it goes, or went, out
+  if (message.html) {
+    return {
+      html: message.html,
+      problems: [],
+      open: [],
+      note: `This message is ${message.status}, so this is the mail as it was approved. Changes here do not reach it.`
+    }
+  }
+
   const loaded = await loadParties(context, req.payload, message)
   if ('problems' in loaded) return { problems: loaded.problems, open: [] }
   const { contact } = loaded.parties
@@ -121,6 +131,11 @@ export const mailEndpoints = (context: MailsContext): Endpoint[] => [
         data?: Design; locale?: string; id?: DocID; message?: DocID
       }
       if (!data || typeof data !== 'object') throw new APIError('`data` is missing.', 400, undefined, true)
+      for (const [name, value] of Object.entries({ id, message })) {
+        if (value !== undefined && value !== null && typeof value !== 'string' && typeof value !== 'number') {
+          throw new APIError(`\`${name}\` has to be an id.`, 400, undefined, true)
+        }
+      }
 
       const brand = data.brand && Object.hasOwn(context.brands, data.brand) && context.brands[data.brand]
       if (!brand) throw new APIError('Pick a brand to see the mail.', 422, undefined, true)
